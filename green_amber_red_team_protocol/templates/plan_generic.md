@@ -1,8 +1,9 @@
 # [Feature / Fix Goal]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Protocol Standard**: Traffic-Light Protocol v1.6.0
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
+> **Verdict**: —
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)

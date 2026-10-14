@@ -116,6 +116,7 @@ Available templates: `generic`, `backend`, `frontend`, `mobile`, `devops`.
 - Re-checks any Amber re-anchored rows (corrected path/symbol/lines + Notes entry) before clearing.
 - If clean: updates plan status to `✅ COMPLETED` and prompts user to dispatch Red Team.
 - If defects found: flags tasks as `[ERROR]` or `[INCOMPLETE]` with remediation instructions.
+- Every verdict is emitted as the 4-line stub (`Verdict: PASS|FAIL` / `Defects: <ids|none>` / `Gaps: <ids|none>` / `Next: <action>`); a missing stub fails the review.
 
 ### `send-redteam` (alias `send-red`)
 - **Role**: 🟢 Green Team (audit-gate handoff)
@@ -139,7 +140,7 @@ Structural changes to `plan.md` may only be made by:
 - `plan-greenteam --edit` / `--log-edit "MODEL: action"` (explicit edit — logged to `plan_changelog.md`, hash re-snapshotted), or
 - human user direct edits.
 
-Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`).
+Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`). After any FAIL verdict Amber's Lifecycle flip is limited to `🔁 REAUDIT_PENDING`; only a `review-amberteam` PASS may set `✅ COMPLETED`.
 
 Any other model mutation during read-only phases MUST halt and ask the user whether to revert, keep, or formally approve the change. `--check` reports `plan_modified_since_snapshot` for drift review.
 

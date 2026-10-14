@@ -28,7 +28,7 @@ import tarfile
 from pathlib import Path
 from typing import Iterable
 
-__version__ = "1.5.2"
+__version__ = "1.6.0"
 
 # Stable key for versions.json + backup bundles (survives protocol-copy renames).
 PROTOCOL_KEY = "green-amber-red"
@@ -108,7 +108,7 @@ AGENT_DIRECTIVE_FILES = [
 # are recognized and left alone.
 _DIRECTIVE_CORE = """### 🚦 Traffic-Light Team Collaboration Protocols
 
-1. **Single Source of Truth**: All active implementation plans MUST live in `{workspace}/plan.md`. Every plan carries a `Plan-ID: <slug>-YYYYMMDD-HHMM` header (filename-derived, never reused) — cited in packets, defect rows, and stash listings so agent and user track the same plan. Repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`. CWD at execution time IS the repo root; resolve all plan/packet paths relative to it.
+1. **Single Source of Truth**: All active implementation plans MUST live in `{workspace}/plan.md`. Every plan carries a `Plan-ID: <slug>-YYYYMMDD-HHMM` header (filename-derived, never reused) — cited in packets, defect rows, and stash listings so agent and user track the same plan. Repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`. CWD at execution time IS the repo root; resolve all plan/packet paths relative to it. `defects.md` is status-authoritative; CHANGELOG entries are derived summaries citing the ledger row.
 2. **Auto-Archiving**: Before creating a new plan via `plan-greenteam`, if the current plan is `✅ COMPLETED`, move it to `{workspace}/archive/plan_YYYYMMDD_HHMM.md`. If it is unfinished (`📋 PLANNED` / `⏳ IN_PROGRESS`), auto-stash it to `{workspace}/stash/plan_<plan-id>.md` instead — announce the Plan ID + restore command. Mid-flight work (Amber executing, Red packet open): warn with both Plan IDs and require explicit confirmation first.
 3. **Core Shortcuts** (aliases accepted everywhere):
    - `plan-greenteam <prompt>` (`plan-green`): Green Team drafts a fresh `{workspace}/plan.md` (`📋 PLANNED`, fresh Plan-ID) detailing all affected files and surgical anchors. Touches NO source code.
@@ -116,7 +116,7 @@ _DIRECTIVE_CORE = """### 🚦 Traffic-Light Team Collaboration Protocols
    - `plan-resume-greenteam <plan-id>` (`resume-green`): List `stash/` when no ID is given; restore the chosen plan to `plan.md` intact (a different active unfinished plan stashes first).
    - `review-greenteam` (`review-green`): Any agent/model playing planner QA-checks the plan (APPROVE → execute, REVISE → amend + re-review). Machine anchor validation (`--validate-plan`) must pass before APPROVE.
    - `execute-amberteam` (`exec-amber`): Amber Team inspects `{workspace}/plan.md`, summarizes it, and asks the user: *"Should the agent proceed with executing the plan and its tasks?"*
-   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion.
+   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion. Every verdict is emitted as the 4-line stub (`Verdict` / `Defects` / `Gaps` / `Next`).
    - `send-redteam` (`send-red`): Green Team builds a timestamped packet in `.protocol/redteam/inbox`, delivers it if the red workspace is reachable, else asks the user to carry it.
    - `review-redteam` (`review-red`): Green Team reads the defect report, records verdict PASS (stays `✅ COMPLETED`) or FAIL (reopen, back to `⏳ IN_PROGRESS`, Amber fixes, re-audit), then archives the packet.
    - `verify-green-amber-red-team`: Green Team audits configs, packets, versions, and plan anchors, then asks whether to realign.
@@ -134,7 +134,7 @@ _DIRECTIVE_CORE = """### 🚦 Traffic-Light Team Collaboration Protocols
    - `Reviewer A (Green Team): <model id> (<app>)`.
    - `Reviewer B (Green Team): <model id> (<app>)` when the plan contains P1 defects or any T3 task.
 7. **Read-Only Plan Mode**: `plan-greenteam` drafting and `review-greenteam` are strictly read-only. Agents MUST NOT edit `plan.md` or source files during these phases. Transition to mutable execution requires explicit user command `execute-amberteam` or `plan-greenteam --edit`.
- 8. **Plan Mutation Authorization**: Structural changes to `plan.md` may only be made by `plan-greenteam` (new plan), `plan-greenteam --edit` / `--log-edit` (explicit edit, logged + re-snapshotted), or human edits. Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`). Any other model mutation during read-only phases MUST halt execution and ask the user whether to revert, keep, or formally approve the change. All structural edits are logged to `{workspace}/plan_changelog.md` with timestamp and model ID; `--check` reports `plan_modified_since_snapshot` for drift review.
+ 8. **Plan Mutation Authorization**: Structural changes to `plan.md` may only be made by `plan-greenteam` (new plan), `plan-greenteam --edit` / `--log-edit` (explicit edit, logged + re-snapshotted), or human edits. Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`). After any FAIL verdict Amber's Lifecycle flip is limited to `🔁 REAUDIT_PENDING`; only a `review-amberteam` PASS may set `✅ COMPLETED`. Any other model mutation during read-only phases MUST halt execution and ask the user whether to revert, keep, or formally approve the change. All structural edits are logged to `{workspace}/plan_changelog.md` with timestamp and model ID; `--check` reports `plan_modified_since_snapshot` for drift review.
 """.format(workspace=WORKSPACE_DIR)
 
 DIRECTIVE_BLOCK = (f"\n<!-- protocol-block:{PROTOCOL_KEY} v{__version__} -->\n"
@@ -327,7 +327,10 @@ LEDGER_NAME = "defects.md"
 
 def ensure_ledger(root: Path, *, dry_run: bool, quiet: bool) -> None:
     """Create an empty defect ledger from the template — never overwrite an
-    existing one (same guard as the plan-overwrite rule). Green side only."""
+    existing one (same guard as the plan-overwrite rule). Existing ledgers
+    keep their rows verbatim, even when the template gains columns
+    (e.g. Plan-ID); Green backfills those by hand at review time.
+    Green side only."""
     ledger = root / WORKSPACE_DIR / LEDGER_NAME
     if ledger.exists():
         _log(f"[SKIP] {ledger} already exists (never auto-overwritten)", quiet=quiet)
@@ -577,13 +580,25 @@ def inject_directives(root: Path, agent_files: Iterable[str], *, dry_run: bool, 
     return changed
 
 
+_LIFECYCLE_COMPLETED_RE = re.compile(
+    r"^\s*>?\s*\*\*Lifecycle Status\*\*.*✅ COMPLETED", re.MULTILINE)
+_LIFECYCLE_ANY_RE = re.compile(
+    r"^\s*>?\s*\*\*Lifecycle Status\*\*.*?`(.*?)`", re.MULTILINE)
+_KNOWN_LIFECYCLES = ("📋 PLANNED", "⏳ IN_PROGRESS", "🔁 REAUDIT_PENDING",
+                     "✅ COMPLETED")
+
+
 def archive_completed_plan(root: Path, *, dry_run: bool, quiet: bool) -> bool:
     plan = root / WORKSPACE_DIR / PLAN_NAME
     if not plan.exists():
         return False
     text = _read_text(plan)
-    if "✅ COMPLETED" not in text:
+    if not _LIFECYCLE_COMPLETED_RE.search(text):
         _log(f"[INFO] Existing plan is not ✅ COMPLETED; skipping archive", quiet=quiet)
+        return False
+
+    if not check_reaudit(text):
+        _log(f"[BLOCK] plan carries Verdict: FAIL; re-audit required before archive", quiet=quiet)
         return False
 
     archive_name = f"plan_{_now_str()}.md"
@@ -603,9 +618,10 @@ def archive_completed_plan(root: Path, *, dry_run: bool, quiet: bool) -> bool:
 PLAN_TEMPLATES: dict[str, str] = {
     "generic": """# [Feature / Fix Goal]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Protocol Standard**: Traffic-Light Protocol v1.6.0
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
+> **Verdict**: —
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -647,9 +663,10 @@ pytest
 """,
     "backend": """# [Backend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Protocol Standard**: Traffic-Light Protocol v1.6.0
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
+> **Verdict**: —
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -698,9 +715,10 @@ python manage.py migrate --check
 """,
     "frontend": """# [Frontend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Protocol Standard**: Traffic-Light Protocol v1.6.0
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
+> **Verdict**: —
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -748,9 +766,10 @@ npm run build
 """,
     "mobile": """# [Mobile Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Protocol Standard**: Traffic-Light Protocol v1.6.0
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
+> **Verdict**: —
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -799,9 +818,10 @@ flutter build apk --release
 """,
     "devops": """# [Infrastructure / DevOps Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Protocol Standard**: Traffic-Light Protocol v1.6.0
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
+> **Verdict**: —
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -906,6 +926,21 @@ def _load_plan_template(name: str) -> str:
     return PLAN_TEMPLATES.get(name, PLAN_TEMPLATES["generic"])
 
 
+_VERDICT_RE = re.compile(
+    r"^\s*>?\s*\*\*Verdict\*\*:?\s*`?([^`\n]*)`?", re.MULTILINE)
+
+
+def check_reaudit(plan_text: str) -> bool:
+    """Re-audit gate: False only when the Lifecycle header reads ✅ COMPLETED
+    while the Verdict header reads FAIL. Header-line parse only; no changelog
+    scan. A 🔁 REAUDIT_PENDING plan passes (it is not COMPLETED)."""
+    if not _LIFECYCLE_COMPLETED_RE.search(plan_text):
+        return True
+    match = _VERDICT_RE.search(plan_text)
+    verdict = (match.group(1).strip().strip("`").upper() if match else "")
+    return verdict != "FAIL"
+
+
 def validate_plan_header(plan_text: str) -> list[str]:
     """Check protocol version and attribution headers. Returns warnings, not
     hard violations, so older plans do not suddenly fail."""
@@ -919,6 +954,13 @@ def validate_plan_header(plan_text: str) -> list[str]:
         warnings.append("plan header missing 'Planner (Green Team): <model id> (<app>)'")
     if not re.search(r"\*\*Reviewer A \(Green Team\)\*\*[:\s]+", plan_text):
         warnings.append("plan header missing 'Reviewer A (Green Team): <model id> (<app>)'")
+    if not _VERDICT_RE.search(plan_text):
+        warnings.append("plan header missing 'Verdict: PASS | FAIL | —'")
+    lifecycle_match = _LIFECYCLE_ANY_RE.search(plan_text)
+    if lifecycle_match:
+        seen = [s for s in _KNOWN_LIFECYCLES if s in lifecycle_match.group(1)]
+        if not seen:
+            warnings.append(f"plan Lifecycle Status value unrecognized: {lifecycle_match.group(1).strip()[:40]}")
     return warnings
 
 
@@ -1264,7 +1306,7 @@ def status_check(root: Path, *, json_output: bool, quiet: bool) -> dict:
 
     if plan_path.exists():
         plan_text = _read_text(plan_path)
-        statuses = re.findall(r"📋 PLANNED|⏳ IN_PROGRESS|✅ COMPLETED", plan_text)
+        statuses = re.findall(r"📋 PLANNED|⏳ IN_PROGRESS|🔁 REAUDIT_PENDING|✅ COMPLETED", plan_text)
         result["plan_status"] = statuses[0] if statuses else "unknown"
         anchor_violations = validate_anchors(plan_text)
         header_warnings = validate_plan_header(plan_text)
@@ -1273,6 +1315,10 @@ def status_check(root: Path, *, json_output: bool, quiet: bool) -> dict:
         result["plan_version_ok"] = not any("protocol version" in w for w in header_warnings)
         result["plan_attribution_ok"] = not any("Planner" in w or "Reviewer A" in w for w in header_warnings)
         result["plan_header_warnings"] = header_warnings
+        verdict_match = _VERDICT_RE.search(plan_text)
+        result["verdict"] = ((verdict_match.group(1).strip().strip("`")
+                              if verdict_match else "—") or "—")
+        result["reaudit_ok"] = check_reaudit(plan_text)
         result["plan_changelog_exists"] = (workspace / PLAN_CHANGELOG_NAME).exists()
         result["plan_modified_since_snapshot"] = plan_modified_since_snapshot(root)
     else:
@@ -1282,16 +1328,21 @@ def status_check(root: Path, *, json_output: bool, quiet: bool) -> dict:
         result["plan_version_ok"] = None
         result["plan_attribution_ok"] = None
         result["plan_header_warnings"] = []
+        result["verdict"] = None
+        result["reaudit_ok"] = None
         result["plan_changelog_exists"] = (workspace / PLAN_CHANGELOG_NAME).exists()
         result["plan_modified_since_snapshot"] = None
 
+    failures = [k for k, v in result.items()
+                if k in ("version_ok", "anchors_ok", "plan_version_ok",
+                         "plan_attribution_ok", "reaudit_ok") and v is False]
+    result["check_failures"] = failures
     if json_output:
         print(json.dumps(result, indent=2))
-    else:
-        _log("\n--- Traffic-Light Workspace Status ---", quiet=quiet)
-        for key, value in result.items():
-            _log(f"  {key}: {value}", quiet=quiet)
-        _log("--------------------------------------\n", quiet=quiet)
+    elif failures:
+        for key in failures:
+            _log(f"[FAIL] {key}", quiet=quiet)
+    # Clean + non-JSON: print nothing (terse gate; use --json for detail).
 
     return result
 
@@ -1384,6 +1435,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Validate Surgical Anchors in a plan file (exit 0 valid, 1 violations).",
     )
     parser.add_argument(
+        "--check-reaudit",
+        metavar="PATH",
+        help="Fail (exit 1) when a plan is ✅ COMPLETED with Verdict: FAIL; "
+             "exit 0 otherwise. Header-line parse only.",
+    )
+    parser.add_argument(
         "--log-edit",
         metavar="MODEL:ACTION",
         help="Log an authorized plan.md edit (e.g. \"green-team: revised Task 2 anchors\") "
@@ -1421,6 +1478,23 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  - {w}")
         return 1 if violations else 0
 
+    if args.check_reaudit:
+        text = _read_text(Path(args.check_reaudit))
+        if not text:
+            print(f"[ERROR] plan file not found: {args.check_reaudit}")
+            return 1
+        match = _VERDICT_RE.search(text)
+        verdict = (match.group(1).strip().strip("`") if match else "—") or "—"
+        if args.json:
+            print(json.dumps({"path": args.check_reaudit,
+                              "reaudit_ok": check_reaudit(text),
+                              "verdict": verdict}, indent=2))
+        elif check_reaudit(text):
+            print(f"[OK] {args.check_reaudit}: no outstanding FAIL verdict (verdict: {verdict}).")
+        else:
+            print(f"[FAIL] {args.check_reaudit}: ✅ COMPLETED with Verdict: FAIL — re-audit required.")
+        return 0 if check_reaudit(text) else 1
+
     if args.log_edit:
         plan_path = root / WORKSPACE_DIR / PLAN_NAME
         if not plan_path.exists():
@@ -1438,8 +1512,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.check:
-        status_check(root, json_output=args.json, quiet=args.quiet)
-        return 0
+        result = status_check(root, json_output=args.json, quiet=args.quiet)
+        return 1 if result.get("check_failures") else 0
 
     if args.backup:
         backup_runtime(root, dry_run=args.dry_run, quiet=args.quiet)

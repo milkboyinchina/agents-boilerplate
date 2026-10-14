@@ -4,6 +4,18 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 
+## 📝 [2026-10-14] Traffic-Light Protocol v1.6.0 — Phase 0 + Phase A (re-audit gate)
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Plan-ID**: `green-v160-phase0a-20261014-2003`
+- **Scope / Components**:
+  - `init_teams.py`: E0 archive trigger reads the Lifecycle header line only (G8/F1); new `check_reaudit()` Lifecycle∧Verdict predicate + `--check-reaudit` flag; `status_check()` gains `verdict`, `reaudit_ok`, `check_failures` keys with failures-only text output; `--check` is exit-coded (E7); archive refuses on `check_reaudit()` failure; `validate_plan_header()` parses `Verdict:` and accepts `🔁 REAUDIT_PENDING`; directive clauses folded into rules 1/3/8 with +0 net lines (T3).
+  - `templates/plan_*.md` (×5) + embedded `PLAN_TEMPLATES`: `Verdict: —` header line; stamps bumped to v1.6.0.
+  - `templates/defect_ledger.md`: `Plan-ID` column added (F2 join key); `ensure_ledger()` never overwrites existing ledgers.
+  - `SKILL.md` / `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`: 4-line verdict stub procedure; post-FAIL flips limited to `🔁 REAUDIT_PENDING`.
+  - `README.md`: `--check-reaudit` row in CLI Reference; 12-command table untouched. `__version__` → `1.6.0`; `AGENTS.md` block re-injected; `.protocol/versions.json` re-stamped.
+- **Quality & Verification Results**: V1–V8 per plan §3 (sandbox fixtures, bootstrap idempotency, version parity grep). See `review-amberteam` output.
+
 ## 📝 [2026-10-14] RFC v1.6.0 Protocol Hardening: Planner Re-Sign (rev 2)
 - **Agent / Author**: Muse Spark (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

@@ -141,6 +141,7 @@ python3 green_amber_red_team_protocol/init_teams.py [OPTIONS]
 | `--check` | Report whether the workspace is already initialized (incl. `anchors_ok` when a plan exists). |
 | `--json` | Output `--check` results as JSON. |
 | `--validate-plan <path>` | Validate Surgical Anchors in a plan file (exit 0 valid, 1 violations). |
+| `--check-reaudit <path>` | Fail (exit 1) when a plan is ✅ COMPLETED with Verdict: FAIL; exit 0 otherwise. |
 | `--log-edit "MODEL: action"` | Log an authorized plan edit + re-snapshot the plan hash. |
 | `--init-plan "Title"` | Create an initial `plan.md` with the given title. |
 | `--template {generic,backend,frontend,mobile,devops}` | Plan template to use (default: generic). |

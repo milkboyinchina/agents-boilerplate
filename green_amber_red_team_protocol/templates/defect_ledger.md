@@ -5,11 +5,11 @@
 > fix-lifecycle field. Amber's fixes flip linked task rows; Green reconciles.
 > Every status transition stamps who + when + packet ref. No stamp = not done.
 
-| ID | Sev | Title | Found by / at | Packet ref | Status | Fixed by / at | Verified by / at | Linked task |
-|:---|:---:|:---|:---|:---|:---:|:---|:---|:---|
-| `BUG-20260713-001` | P1 | _Example: auth bypass via crafted JWT_ | red-a / 2026-07-13 | `packet_red_20260713_0900` | `OPEN` | — | — | Task 2 (`views.py::ViewSet L50–L90`) |
+| ID | Sev | Title | Found by / at | Packet ref | Plan-ID | Status | Fixed by / at | Verified by / at | Linked task |
+|:---|:---:|:---|:---|:---|:---|:---:|:---|:---|:---|
+| `BUG-20260713-001` | P1 | _Example: auth bypass via crafted JWT_ | red-a / 2026-07-13 | `packet_red_20260713_0900` | `slug-20260713-0900` | `OPEN` | — | — | Task 2 (`views.py::ViewSet L50–L90`) |
 
-> Linked-task convention: `Task N (path/to/file::Symbol Lx–Ly)` from the plan's Surgical Anchors, so fixes land on the exact edit point.
+> Linked-task convention: `Task N (path/to/file::Symbol Lx–Ly)` from the plan's Surgical Anchors, so fixes land on the exact edit point. `Plan-ID` cites the exact plan (never reused), so task numbers stay unambiguous across stash/resume cycles.
 
 ## Lifecycle
 

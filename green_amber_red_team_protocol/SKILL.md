@@ -111,6 +111,7 @@ Before responding to the user, verify:
 - [ ] `.gitignore` contains the single `.protocol/` line.
 - [ ] `.protocol/redteam/` skeleton + `config.yml` (`side:` stamped) exist.
 - [ ] `.protocol/green_amber_red_workspace/README.md` documents personas, commands, lifecycle, and read-only boundaries.
-- [ ] At least one master agent directive file references the 12 Traffic-Light commands and v1.5.2 rules.
+- [ ] At least one master agent directive file references the 12 Traffic-Light commands and v1.6.0 rules.
 - [ ] `defects.md` exists green-side (from template, never overwritten); rows stamped; no red-side ledger writes.
 - [ ] `plan.md` carries required header fields and every task has Surgical Anchors; `--validate-plan` passes.
+- [ ] Reviews emit the 4-line verdict stub (`Verdict: PASS|FAIL` / `Defects: <ids|none>` / `Gaps: <ids|none>` / `Next: <action>`); a review without the stub is rejected and re-run.

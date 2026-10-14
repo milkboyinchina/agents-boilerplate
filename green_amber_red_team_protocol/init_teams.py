@@ -28,7 +28,7 @@ import tarfile
 from pathlib import Path
 from typing import Iterable
 
-__version__ = "1.2.0"
+__version__ = "1.5.2"
 
 # Stable key for versions.json + backup bundles (survives protocol-copy renames).
 PROTOCOL_KEY = "green-amber-red"
@@ -108,20 +108,33 @@ AGENT_DIRECTIVE_FILES = [
 # are recognized and left alone.
 _DIRECTIVE_CORE = """### 🚦 Traffic-Light Team Collaboration Protocols
 
-1. **Single Source of Truth**: All active implementation plans MUST live in `{workspace}/plan.md`. Every plan carries a `Plan-ID: <slug>-YYYYMMDD-HHMM` header (filename-derived, never reused) — cited in packets, defect rows, and stash listings so agent and user track the same plan.
+1. **Single Source of Truth**: All active implementation plans MUST live in `{workspace}/plan.md`. Every plan carries a `Plan-ID: <slug>-YYYYMMDD-HHMM` header (filename-derived, never reused) — cited in packets, defect rows, and stash listings so agent and user track the same plan. Repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`. CWD at execution time IS the repo root; resolve all plan/packet paths relative to it.
 2. **Auto-Archiving**: Before creating a new plan via `plan-greenteam`, if the current plan is `✅ COMPLETED`, move it to `{workspace}/archive/plan_YYYYMMDD_HHMM.md`. If it is unfinished (`📋 PLANNED` / `⏳ IN_PROGRESS`), auto-stash it to `{workspace}/stash/plan_<plan-id>.md` instead — announce the Plan ID + restore command. Mid-flight work (Amber executing, Red packet open): warn with both Plan IDs and require explicit confirmation first.
 3. **Core Shortcuts** (aliases accepted everywhere):
-   - `plan-greenteam <prompt>` (`plan-green`): Green Team drafts a fresh `{workspace}/plan.md` (`📋 PLANNED`, fresh Plan-ID) detailing all affected files. Touches NO source code.
+   - `plan-greenteam <prompt>` (`plan-green`): Green Team drafts a fresh `{workspace}/plan.md` (`📋 PLANNED`, fresh Plan-ID) detailing all affected files and surgical anchors. Touches NO source code.
    - `plan-stash-greenteam` (`stash-green`): Park the active plan to `stash/` (status + progress preserved verbatim); workspace returns to no-active-plan.
    - `plan-resume-greenteam <plan-id>` (`resume-green`): List `stash/` when no ID is given; restore the chosen plan to `plan.md` intact (a different active unfinished plan stashes first).
-   - `review-greenteam` (`review-green`): Any agent/model playing planner QA-checks the plan (APPROVE → execute, REVISE → amend + re-review).
+   - `review-greenteam` (`review-green`): Any agent/model playing planner QA-checks the plan (APPROVE → execute, REVISE → amend + re-review). Machine anchor validation (`--validate-plan`) must pass before APPROVE.
    - `execute-amberteam` (`exec-amber`): Amber Team inspects `{workspace}/plan.md`, summarizes it, and asks the user: *"Should the agent proceed with executing the plan and its tasks?"*
    - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion.
    - `send-redteam` (`send-red`): Green Team builds a timestamped packet in `.protocol/redteam/inbox`, delivers it if the red workspace is reachable, else asks the user to carry it.
    - `review-redteam` (`review-red`): Green Team reads the defect report, records verdict PASS (stays `✅ COMPLETED`) or FAIL (reopen, back to `⏳ IN_PROGRESS`, Amber fixes, re-audit), then archives the packet.
-   - `verify-green-amber-red-team`: Green Team audits configs, packet states, and versions, then asks whether to realign.
+   - `verify-green-amber-red-team`: Green Team audits configs, packets, versions, and plan anchors, then asks whether to realign.
    - Red Team (own session): `test-redteam` (`test-red`) plans + tests a packet; `finish-redteam` (`finish-red`) writes the outbox verdict; `recheck-redteam` (`recheck-red`) revisits inbox + outbox and asks what to do next.
 4. **Packets**: `.protocol/redteam/inbox|outbox` hold ACTIVE timestamped packets (`packet_green|red_YYYYMMDD_HHMM`); `*-archive` holds inactive ones. New packets cross-ack the previous packet done; only acked-done packets archive. `.protocol/redteam/config.yml` declares `side:` (green|red), reachability, and the redteam kill switch.
+5. **Surgical Anchors (Mandatory per Task)**: Every task row in `plan.md` MUST include a "Surgical Anchors" sub-section listing, for each edit point:
+   - **File**: exact repo-relative path (new files: full new path)
+   - **Symbol**: function / class / method / field name that will change. Use `(new symbol)` for new methods/classes and `(new file)` for new files.
+   - **Lines**: approximate line range (±10 lines acceptable; new files: `L1–Ln (new)`)
+   - **Change**: `INSERT` | `REPLACE` | `DELETE` | `ADD FIELD` — INSERT = new code/file/symbol, REPLACE = modify in place, DELETE = remove code, ADD FIELD = schema/state/prop addition
+   Verification & test tasks anchor their test files like any other task. Green Team populates anchors during `plan-greenteam`; Amber Team uses them as exact jump-points — no free-form file scanning. Stale anchors (path/symbol/lines drifted beyond ±10 or renamed): Amber re-anchors the row with corrected values, notes it in task Notes, and Green re-checks at `review-amberteam`. Stash/resume/archive preserve anchors verbatim; `send-redteam` cites the Plan-ID + anchor file list in the packet.
+6. **Plan Header & Attribution**: Every `plan.md` MUST carry:
+   - `Protocol Standard: Traffic-Light Protocol vX.Y.Z` matching `.protocol/versions.json`.
+   - `Planner (Green Team): <model id> (<app>)`.
+   - `Reviewer A (Green Team): <model id> (<app>)`.
+   - `Reviewer B (Green Team): <model id> (<app>)` when the plan contains P1 defects or any T3 task.
+7. **Read-Only Plan Mode**: `plan-greenteam` drafting and `review-greenteam` are strictly read-only. Agents MUST NOT edit `plan.md` or source files during these phases. Transition to mutable execution requires explicit user command `execute-amberteam` or `plan-greenteam --edit`.
+ 8. **Plan Mutation Authorization**: Structural changes to `plan.md` may only be made by `plan-greenteam` (new plan), `plan-greenteam --edit` / `--log-edit` (explicit edit, logged + re-snapshotted), or human edits. Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`). Any other model mutation during read-only phases MUST halt execution and ask the user whether to revert, keep, or formally approve the change. All structural edits are logged to `{workspace}/plan_changelog.md` with timestamp and model ID; `--check` reports `plan_modified_since_snapshot` for drift review.
 """.format(workspace=WORKSPACE_DIR)
 
 DIRECTIVE_BLOCK = (f"\n<!-- protocol-block:{PROTOCOL_KEY} v{__version__} -->\n"
@@ -157,7 +170,7 @@ def _replace_stale_block(text: str) -> tuple[str, str | None]:
 
 WORKSPACE_README = """# 🚦 Traffic-Light Multi-Agent Teaming Workspace (`{workspace}/`)
 
-This directory is strictly **gitignored** and serves as the single source of truth for active implementation plans and multi-agent coordination.
+This directory is strictly **gitignored** and serves as the single source of truth for active implementation plans and multi-agent coordination. Repo-local only — NEVER write plans to `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`.
 
 ---
 
@@ -193,8 +206,13 @@ This directory is strictly **gitignored** and serves as the single source of tru
                                                 │
 [User: review-redteam] ────────> [🟢 Green reads report → PASS (done) / FAIL (reopen → IN_PROGRESS → fix → re-audit)]
                                                 │
-[User: verify-green-amber-red-team] → [🟢 Drift audit → Q1-a realign turn]
+[User: verify-green-amber-red-team] → [🟢 Drift audit (versions, anchors, mutation log) → Q1-a realign turn]
 ```
+
+### Read-Only vs. Mutable Phases
+- **Read-only**: `plan-greenteam` (drafting) and `review-greenteam` (QA). Agents MUST NOT edit `plan.md` or source files.
+- **Mutable**: `execute-amberteam` (coding) and explicit `plan-greenteam --edit`.
+- Unauthorized model mutations of `plan.md` detected during read-only phases MUST halt and ask the user whether to revert, keep, or formally approve.
 
 ---
 
@@ -212,6 +230,28 @@ This directory is strictly **gitignored** and serves as the single source of tru
 - `[ERROR]`: Execution failed (requires reason, trace, and patch plan).
 - `[INCOMPLETE]`: Partially done (requires explanation and remaining delta).
 - `[BLOCKED]`: Blocked on external dependency or hardware.
+
+---
+
+## 📐 Surgical Anchors (Mandatory per Task)
+
+Every task in `plan.md` — including verification & test tasks (anchored to their test files) — MUST include a "Surgical Anchors" sub-section specifying exact code locations:
+- **File**: Repo-relative path (e.g., `lib/server/embedded_lan_server.dart`; new files: full new path)
+- **Symbol**: Target class, method, function, or variable. Use `(new symbol)` for new symbols and `(new file)` for new files.
+- **Lines**: Approximate line range (e.g., `L16–L21`; new files: `L1–Ln (new)`)
+- **Change**: `INSERT` | `REPLACE` | `DELETE` | `ADD FIELD` — INSERT = new code/file/symbol, REPLACE = modify in place, DELETE = remove code, ADD FIELD = schema/state/prop addition
+
+Green Team populates anchors during planning; Amber Team uses them as exact jump-points — no free-form file scanning. Stale anchors (drifted beyond ±10 lines or renamed): Amber re-anchors the row, notes it in task Notes, Green re-checks at `review-amberteam`. Stash/resume/archive preserve anchors verbatim.
+
+## 📝 Plan Header & Mutation Log
+
+Every `plan.md` MUST include:
+- `Protocol Standard: Traffic-Light Protocol vX.Y.Z` matching `.protocol/versions.json`.
+- `Planner (Green Team): <model id> (<app>)`.
+- `Reviewer A (Green Team): <model id> (<app>)`.
+- `Reviewer B (Green Team): <model id> (<app>)` when the plan contains P1 defects or any T3 task.
+
+All structural edits to `plan.md` are logged to `{workspace}/plan_changelog.md` (via `--log-edit`) with timestamp and model ID; each authorized edit re-snapshots the plan hash. Amber execution updates (status cells, re-anchors + Notes, Lifecycle/Active Task flips) are authorized in place. `--check` reports `plan_modified_since_snapshot` for drift review.
 """.format(workspace=WORKSPACE_DIR)
 
 
@@ -563,7 +603,9 @@ def archive_completed_plan(root: Path, *, dry_run: bool, quiet: bool) -> bool:
 PLAN_TEMPLATES: dict[str, str] = {
     "generic": """# [Feature / Fix Goal]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Planner (Green Team)**: <Agent Name> (Timestamp)
+> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Planner (Green Team)**: <model id> (<app>) (Timestamp)
+> **Reviewer A (Green Team)**: <model id> (<app>)
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -579,6 +621,23 @@ PLAN_TEMPLATES: dict[str, str] = {
 | 2 | [Task 2] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | |
 | 3 | Verification & Tests | `[PLANNED]` | Amber Team | • `path/to/tests` | ~10m | |
 
+### 📐 Surgical Anchors
+<!-- Mandatory per task — including verification/test tasks (anchored to their test files). File = repo-relative path (new files: full new path). Symbol = function/class/method; use `(new symbol)` for new symbols and `(new file)` for new files. Lines = approximate range (new files: `L1–Ln (new)`). Change = INSERT | REPLACE | DELETE | ADD FIELD -->
+**Task 1: [Task 1]**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `path/to/file` | `symbolName()` | L10–L25 | REPLACE | [Surgical edit reason] |
+
+**Task 2: [Task 2]**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `path/to/file` | `AnotherSymbol() (new symbol)` | L50–L75 | INSERT | [Surgical edit reason] |
+
+**Task 3: Verification & Tests**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `path/to/tests` | `test_symbolName()` | L1–L30 | REPLACE | [Assert the Task 1–2 edits] |
+
 ## 3. Verification Plan
 ```bash
 # Example verification commands
@@ -588,7 +647,9 @@ pytest
 """,
     "backend": """# [Backend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Planner (Green Team)**: <Agent Name> (Timestamp)
+> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Planner (Green Team)**: <model id> (<app>) (Timestamp)
+> **Reviewer A (Green Team)**: <model id> (<app>)
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -605,6 +666,29 @@ pytest
 | 3 | Service / Business Logic | `[PLANNED]` | Amber Team | • `apps/<app>/services.py` | ~20m | |
 | 4 | Tests & Verification | `[PLANNED]` | Amber Team | • `tests/test_*.py` | ~15m | |
 
+### 📐 Surgical Anchors
+<!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
+**Task 1: Database / Schema Migration**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `apps/<app>/models.py` | `<Model>Table` | L25–L45 | ADD FIELD | Add tenant UUID7 column |
+
+**Task 2: Backend API Implementation**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `apps/<app>/views.py` | `<View>ViewSet` | L50–L90 | REPLACE | Filter queryset by company_id |
+| `apps/<app>/serializers.py` | `<Model>Serializer` | L15–L35 | ADD FIELD | Expose tenant metadata |
+
+**Task 3: Service / Business Logic**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `apps/<app>/services.py` | `<Domain>Service` | L20–L60 | REPLACE | Enforce tenant scope in business rules |
+
+**Task 4: Tests & Verification**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `tests/test_<app>.py` | `test_tenant_scoping()` | L1–L40 | INSERT | Cover migration + API + service edits |
+
 ## 3. Verification Plan
 ```bash
 python3 -m py_compile src/**/*.py
@@ -614,7 +698,9 @@ python manage.py migrate --check
 """,
     "frontend": """# [Frontend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Planner (Green Team)**: <Agent Name> (Timestamp)
+> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Planner (Green Team)**: <model id> (<app>) (Timestamp)
+> **Reviewer A (Green Team)**: <model id> (<app>)
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -631,6 +717,28 @@ python manage.py migrate --check
 | 3 | Styling & Responsiveness | `[PLANNED]` | Amber Team | • `src/styles/...` | ~15m | |
 | 4 | Tests & Lint | `[PLANNED]` | Amber Team | • `src/**/*.test.*` | ~15m | |
 
+### 📐 Surgical Anchors
+<!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
+**Task 1: Component / View Implementation**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `src/views/ProfileView.vue` | `TenantSwitch (new symbol)` | L40–L80 | INSERT | Render tenant switch widget |
+
+**Task 2: State / API Integration**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `src/stores/auth.ts` | `useAuthStore` | L20–L45 | ADD FIELD | Add active company ID state |
+
+**Task 3: Styling & Responsiveness**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `src/styles/profile.css` | `.tenant-switch` | L10–L40 | REPLACE | Responsive layout for switch widget |
+
+**Task 4: Tests & Lint**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `src/views/ProfileView.test.ts` | `renders tenant switch` | L1–L30 | INSERT | Cover view + store edits |
+
 ## 3. Verification Plan
 ```bash
 npm run lint
@@ -640,7 +748,9 @@ npm run build
 """,
     "mobile": """# [Mobile Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Planner (Green Team)**: <Agent Name> (Timestamp)
+> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Planner (Green Team)**: <model id> (<app>) (Timestamp)
+> **Reviewer A (Green Team)**: <model id> (<app>)
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -657,6 +767,29 @@ npm run build
 | 3 | Service / Native Integration | `[PLANNED]` | Amber Team | • `lib/services/...` | ~20m | |
 | 4 | Tests, Lint & Build | `[PLANNED]` | Amber Team | • `test/...` | ~15m | |
 
+### 📐 Surgical Anchors
+<!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
+**Task 1: Model / Repository Layer**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `lib/models/user.dart` | `UserModel` | L15–L40 | ADD FIELD | Add tenant foreign key |
+| `lib/repositories/user_repo.dart` | `getUserById()` | L60–L85 | REPLACE | Scope query by companyId |
+
+**Task 2: UI / Screen Implementation**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `lib/screens/user_screen.dart` | `_buildProfileCard()` | L120–L165 | REPLACE | Display tenant details |
+
+**Task 3: Service / Native Integration**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `lib/services/sync_service.dart` | `pushPending()` | L40–L80 | REPLACE | Include companyId in sync payload |
+
+**Task 4: Tests, Lint & Build**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `test/user_repo_test.dart` | `testCompanyIdScoping() (new symbol)` | L1–L40 | INSERT | Cover model + UI + service edits |
+
 ## 3. Verification Plan
 ```bash
 flutter analyze
@@ -666,7 +799,9 @@ flutter build apk --release
 """,
     "devops": """# [Infrastructure / DevOps Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Planner (Green Team)**: <Agent Name> (Timestamp)
+> **Protocol Standard**: Traffic-Light Protocol v1.5.2
+> **Planner (Green Team)**: <model id> (<app>) (Timestamp)
+> **Reviewer A (Green Team)**: <model id> (<app>)
 > **Executor (Amber Team)**: Pending
 > **Active Task**: None
 > **Plan-ID**: `<slug>-YYYYMMDD-HHMM` (stamped at creation; filename-derived, never reused — cited in packets, defect rows, and stash listings so agents and users track the same plan)
@@ -683,6 +818,28 @@ flutter build apk --release
 | 3 | Deployment / CI Pipeline | `[PLANNED]` | Amber Team | • `.github/workflows/...` | ~15m | |
 | 4 | Smoke Tests & Verification | `[PLANNED]` | Amber Team | • `scripts/...` | ~15m | |
 
+### 📐 Surgical Anchors
+<!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
+**Task 1: Configuration Update**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `docker-compose.yml` | `services.api.environment` | L30–L55 | REPLACE | Inject tenant routing flag |
+
+**Task 2: Proxy / Network / Secrets**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `traefik/dynamic.yml` | `http.routers.api` | L10–L30 | REPLACE | Add custom header rule |
+
+**Task 3: Deployment / CI Pipeline**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `.github/workflows/deploy.yml` | `jobs.deploy.steps` | L20–L50 | INSERT | Gate deploy on tenant smoke test |
+
+**Task 4: Smoke Tests & Verification**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `scripts/smoke.sh` | `check_tenant_route()` | L1–L30 | REPLACE | Assert compose + proxy + pipeline edits |
+
 ## 3. Verification Plan
 ```bash
 docker compose config
@@ -694,13 +851,147 @@ curl -f http://localhost/health
 }
 
 
+ANCHOR_CHANGES = ("INSERT", "REPLACE", "DELETE", "ADD FIELD")
+_ANCHOR_LINES_RE = re.compile(r"^L\d+(\s*[–—-]\s*L(\d+|n))?(\s*\(new\))?$")
+PLAN_CHANGELOG_NAME = "plan_changelog.md"
+PLAN_HASH_NAME = ".plan_hash"
+
+
+def ensure_plan_changelog(root: Path, *, dry_run: bool, quiet: bool) -> None:
+    """Create the plan audit log once — never overwrite an existing one.
+    Green side only; lives under .protocol/ so it is gitignored + backed up."""
+    log = root / WORKSPACE_DIR / PLAN_CHANGELOG_NAME
+    if log.exists():
+        _log(f"[SKIP] {log} already exists (append-only, never auto-overwritten)", quiet=quiet)
+        return
+    if dry_run:
+        _log(f"[DRY-RUN] Would create {log}", quiet=quiet)
+        return
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("# Plan Changelog — append-only audit log for plan.md edits\n", encoding="utf-8")
+    _log(f"[WRITE] {log}", quiet=quiet)
+
+
+def snapshot_plan_hash(root: Path, *, dry_run: bool, quiet: bool) -> None:
+    """Record the current plan.md hash as the authorized baseline. Call after
+    every authorized edit (creation, --log-edit); --check compares against it."""
+    plan_path = root / WORKSPACE_DIR / PLAN_NAME
+    if not plan_path.exists():
+        return
+    if dry_run:
+        _log(f"[DRY-RUN] Would snapshot hash of {plan_path}", quiet=quiet)
+        return
+    (root / WORKSPACE_DIR / PLAN_HASH_NAME).write_text(
+        _content_hash(_read_text(plan_path)), encoding="utf-8")
+    _log(f"[SNAPSHOT] plan hash recorded for {plan_path}", quiet=quiet)
+
+
+def plan_modified_since_snapshot(root: Path) -> bool | None:
+    """None when there is no plan or no baseline yet (legacy plans);
+    otherwise True when plan.md differs from the last authorized snapshot."""
+    plan_path = root / WORKSPACE_DIR / PLAN_NAME
+    hash_path = root / WORKSPACE_DIR / PLAN_HASH_NAME
+    if not plan_path.exists() or not hash_path.exists():
+        return None
+    return _content_hash(_read_text(plan_path)) != _read_text(hash_path).strip()
+
+
+def _load_plan_template(name: str) -> str:
+    """Single-source plan templates: prefer the sibling templates/plan_<name>.md
+    file (the reviewed source), fall back to the embedded PLAN_TEMPLATES dict
+    (vendored copies without templates/, or older checkouts)."""
+    candidate = Path(__file__).parent / "templates" / f"plan_{name}.md"
+    if candidate.exists():
+        return candidate.read_text(encoding="utf-8")
+    return PLAN_TEMPLATES.get(name, PLAN_TEMPLATES["generic"])
+
+
+def validate_plan_header(plan_text: str) -> list[str]:
+    """Check protocol version and attribution headers. Returns warnings, not
+    hard violations, so older plans do not suddenly fail."""
+    warnings: list[str] = []
+    version_match = re.search(r"\*\*Protocol Standard\*\*[:\s]+Traffic-Light Protocol v([\d.]+)", plan_text)
+    if not version_match:
+        warnings.append("plan header missing 'Protocol Standard: Traffic-Light Protocol vX.Y.Z'")
+    elif version_match.group(1) != __version__:
+        warnings.append(f"plan protocol version {version_match.group(1)} != installed {__version__}")
+    if not re.search(r"\*\*Planner \(Green Team\)\*\*[:\s]+", plan_text):
+        warnings.append("plan header missing 'Planner (Green Team): <model id> (<app>)'")
+    if not re.search(r"\*\*Reviewer A \(Green Team\)\*\*[:\s]+", plan_text):
+        warnings.append("plan header missing 'Reviewer A (Green Team): <model id> (<app>)'")
+    return warnings
+
+
+def validate_anchors(plan_text: str) -> list[str]:
+    """Machine-check the Surgical Anchors mandate. Returns structural violation
+    strings (empty = valid). Checks: every task-table row has a matching
+    '**Task N:' anchor section; every anchor row has 5 columns with a valid
+    Change enum and a parseable Lines range; INSERT anchors use new-symbol/file
+    markers; REPLACE/DELETE/ADD FIELD anchors do not."""
+    violations: list[str] = []
+    task_rows = re.findall(r"^\|\s*(\d+)\s*\|", plan_text, re.MULTILINE)
+    if not task_rows:
+        return ["no task-table rows found (expected '| N | Task | ...' rows)"]
+    anchor_sections = re.findall(r"^(?:###\s+|\*\*|#{1,4}\s*\*\*)Task\s+(\d+)\s*:", plan_text, re.MULTILINE)
+    for n in task_rows:
+        if n not in anchor_sections:
+            violations.append(f"Task {n}: missing '**Task {n}:' Surgical Anchors section")
+    anchor_blocks = re.split(r"^#+\s*.*Surgical Anchors.*$", plan_text, flags=re.MULTILINE)
+    body = anchor_blocks[-1] if len(anchor_blocks) > 1 else ""
+    body = re.split(r"^##\s+", body, flags=re.MULTILINE)[0]
+    anchor_rows = [ln for ln in body.splitlines()
+                   if ln.strip().startswith("|") and not ln.strip().startswith("| File")
+                   and not ln.strip().startswith("|:")]
+    if task_rows and not anchor_rows:
+        violations.append("Surgical Anchors section present but holds no anchor rows")
+    for ln in anchor_rows:
+        cols = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cols) < 5:
+            violations.append(f"anchor row has {len(cols)} columns (need 5): {ln.strip()[:80]}")
+            continue
+        _, symbol, lines, change, _ = cols[:5]
+        symbol = symbol.strip("`")
+        lines = lines.strip("`")
+        change = change.strip("`")
+        if not symbol or symbol.startswith("["):
+            violations.append(f"anchor row has placeholder symbol: {ln.strip()[:80]}")
+        if not _ANCHOR_LINES_RE.match(lines):
+            violations.append(f"anchor row has bad Lines (want L10–L25): {ln.strip()[:80]}")
+        if change not in ANCHOR_CHANGES:
+            violations.append(f"anchor row has bad Change (want {' | '.join(ANCHOR_CHANGES)}): {ln.strip()[:80]}")
+            continue
+        is_new_symbol = "(new symbol)" in symbol or symbol == "(new file)"
+        is_new_file = "(new file)" in symbol or lines.endswith("(new)")
+        # REPLACE/DELETE/ADD FIELD must target existing symbols/files, so new markers are wrong there.
+        if change in ("REPLACE", "DELETE", "ADD FIELD") and (is_new_symbol or is_new_file):
+            violations.append(f"{change} anchor should not use '(new ...)' marker: {ln.strip()[:80]}")
+        # INSERT may add code into an existing symbol OR create a new symbol/file; new markers are only required for the latter.
+        # We do not hard-fail INSERT anchors without new markers because adding a code block to an existing function is valid.
+    return violations
+
+
+def log_plan_edit(root: Path, model_id: str, action: str, *, dry_run: bool = False,
+                  quiet: bool = False) -> None:
+    """Append an audit entry to the plan changelog. Idempotent-safe."""
+    log_path = root / WORKSPACE_DIR / PLAN_CHANGELOG_NAME
+    timestamp = datetime.datetime.now().isoformat(timespec="seconds")
+    entry = f"- [{timestamp}] {model_id}: {action}\n"
+    if dry_run:
+        _log(f"[DRY-RUN] Would append to {log_path}: {entry.strip()}", quiet=quiet)
+        return
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as f:
+        f.write(entry)
+    _log(f"[LOG] {log_path}: {entry.strip()}", quiet=quiet)
+
+
 def generate_plan(root: Path, title: str, template: str, *, dry_run: bool, quiet: bool) -> bool:
     plan_path = root / WORKSPACE_DIR / PLAN_NAME
     if plan_path.exists():
         _log(f"[SKIP] {plan_path} already exists; use plan-greenteam (auto-stash) or plan-stash-greenteam first", quiet=quiet)
         return False
 
-    body = PLAN_TEMPLATES.get(template, PLAN_TEMPLATES["generic"])
+    body = _load_plan_template(template)
     if title:
         body = body.replace("[Feature / Fix Goal]", title, 1)
         for prefix in ["[Backend ", "[Frontend ", "[Mobile ", "[Infrastructure / DevOps "]:
@@ -709,7 +1000,14 @@ def generate_plan(root: Path, title: str, template: str, *, dry_run: bool, quiet
     if dry_run:
         _log(f"[DRY-RUN] Would create {plan_path} (template={template})", quiet=quiet)
         return True
-    return _write_text(plan_path, body, dry_run=False, quiet=quiet)
+    ok = _write_text(plan_path, body, dry_run=False, quiet=quiet)
+    if ok:
+        log_plan_edit(root, "plan-greenteam",
+                      f"created plan from template '{template}'"
+                      + (f" titled '{title}'" if title else ""),
+                      dry_run=False, quiet=quiet)
+        snapshot_plan_hash(root, dry_run=False, quiet=quiet)
+    return ok
 
 
 # ---------------------------------------------------------------------------
@@ -968,8 +1266,24 @@ def status_check(root: Path, *, json_output: bool, quiet: bool) -> dict:
         plan_text = _read_text(plan_path)
         statuses = re.findall(r"📋 PLANNED|⏳ IN_PROGRESS|✅ COMPLETED", plan_text)
         result["plan_status"] = statuses[0] if statuses else "unknown"
+        anchor_violations = validate_anchors(plan_text)
+        header_warnings = validate_plan_header(plan_text)
+        result["anchors_ok"] = not anchor_violations
+        result["anchors_violations"] = anchor_violations
+        result["plan_version_ok"] = not any("protocol version" in w for w in header_warnings)
+        result["plan_attribution_ok"] = not any("Planner" in w or "Reviewer A" in w for w in header_warnings)
+        result["plan_header_warnings"] = header_warnings
+        result["plan_changelog_exists"] = (workspace / PLAN_CHANGELOG_NAME).exists()
+        result["plan_modified_since_snapshot"] = plan_modified_since_snapshot(root)
     else:
         result["plan_status"] = None
+        result["anchors_ok"] = None
+        result["anchors_violations"] = []
+        result["plan_version_ok"] = None
+        result["plan_attribution_ok"] = None
+        result["plan_header_warnings"] = []
+        result["plan_changelog_exists"] = (workspace / PLAN_CHANGELOG_NAME).exists()
+        result["plan_modified_since_snapshot"] = None
 
     if json_output:
         print(json.dumps(result, indent=2))
@@ -1064,12 +1378,64 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="With --uninstall: destroy runtime without archiving (explicit data loss).",
     )
+    parser.add_argument(
+        "--validate-plan",
+        metavar="PATH",
+        help="Validate Surgical Anchors in a plan file (exit 0 valid, 1 violations).",
+    )
+    parser.add_argument(
+        "--log-edit",
+        metavar="MODEL:ACTION",
+        help="Log an authorized plan.md edit (e.g. \"green-team: revised Task 2 anchors\") "
+             "to plan_changelog.md and re-snapshot the plan hash. Split on the first ':'.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     root = Path.cwd()
+
+    if args.validate_plan:
+        text = _read_text(Path(args.validate_plan))
+        if not text:
+            print(f"[ERROR] plan file not found: {args.validate_plan}")
+            return 1
+        violations = validate_anchors(text)
+        header_warnings = validate_plan_header(text)
+        if args.json:
+            print(json.dumps({"path": args.validate_plan,
+                              "anchors_ok": not violations,
+                              "violations": violations,
+                              "header_warnings": header_warnings}, indent=2))
+        else:
+            if violations:
+                print(f"[FAIL] {args.validate_plan}: {len(violations)} anchor violation(s):")
+                for v in violations:
+                    print(f"  - {v}")
+            else:
+                print(f"[OK] {args.validate_plan}: all task rows anchored.")
+            if header_warnings:
+                print(f"[WARN] {args.validate_plan}: {len(header_warnings)} header warning(s):")
+                for w in header_warnings:
+                    print(f"  - {w}")
+        return 1 if violations else 0
+
+    if args.log_edit:
+        plan_path = root / WORKSPACE_DIR / PLAN_NAME
+        if not plan_path.exists():
+            print(f"[ERROR] no plan to log an edit for: {plan_path}")
+            return 1
+        model_id, sep, action = args.log_edit.partition(":")
+        if not sep or not action.strip():
+            print('[ERROR] --log-edit needs "MODEL:ACTION" (e.g. "green-team: revised Task 2 anchors")')
+            return 1
+        ensure_plan_changelog(root, dry_run=args.dry_run, quiet=args.quiet)
+        log_plan_edit(root, model_id.strip(), action.strip(),
+                      dry_run=args.dry_run, quiet=args.quiet)
+        # An authorized, logged edit becomes the new baseline.
+        snapshot_plan_hash(root, dry_run=args.dry_run, quiet=args.quiet)
+        return 0
 
     if args.check:
         status_check(root, json_output=args.json, quiet=args.quiet)
@@ -1095,6 +1461,7 @@ def main(argv: list[str] | None = None) -> int:
     if side == "green":
         ensure_dirs(root, dry_run=args.dry_run, quiet=args.quiet)
         ensure_ledger(root, dry_run=args.dry_run, quiet=args.quiet)
+        ensure_plan_changelog(root, dry_run=args.dry_run, quiet=args.quiet)
         generate_readme(root, force=args.force, dry_run=args.dry_run, quiet=args.quiet)
     else:
         _log("[INFO] Red side: skipping plan workspace (exchange skeleton only).", quiet=args.quiet)

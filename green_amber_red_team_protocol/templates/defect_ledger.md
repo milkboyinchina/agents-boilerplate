@@ -7,7 +7,9 @@
 
 | ID | Sev | Title | Found by / at | Packet ref | Status | Fixed by / at | Verified by / at | Linked task |
 |:---|:---:|:---|:---|:---|:---:|:---|:---|:---|
-| `BUG-20260713-001` | P1 | _Example: auth bypass via crafted JWT_ | red-a / 2026-07-13 | `packet_red_20260713_0900` | `OPEN` | — | — | Task 2 |
+| `BUG-20260713-001` | P1 | _Example: auth bypass via crafted JWT_ | red-a / 2026-07-13 | `packet_red_20260713_0900` | `OPEN` | — | — | Task 2 (`views.py::ViewSet L50–L90`) |
+
+> Linked-task convention: `Task N (path/to/file::Symbol Lx–Ly)` from the plan's Surgical Anchors, so fixes land on the exact edit point.
 
 ## Lifecycle
 

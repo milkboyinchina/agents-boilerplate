@@ -70,17 +70,17 @@ Available templates: `generic`, `backend`, `frontend`, `mobile`, `devops`.
 
 ### `plan-greenteam <prompt>` (alias `plan-green`)
 - **Role**: 🟢 Green Team
-- Creates or overwrites `.protocol/green_amber_red_workspace/plan.md` with status `📋 PLANNED`.
+- Creates or overwrites `.protocol/green_amber_red_workspace/plan.md` with status `📋 PLANNED`. Repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`.
 - Stamps a fresh `Plan-ID: <slug>-YYYYMMDD-HHMM` in the plan header (filename-derived, never reused).
 - Auto-archives any existing `✅ COMPLETED` plan to `.protocol/green_amber_red_workspace/archive/plan_YYYYMMDD_HHMM.md`.
-- Fallback (Q62-a): an existing `📋 PLANNED` or `⏳ IN_PROGRESS` plan is **auto-stashed** to `.protocol/green_amber_red_workspace/stash/plan_<plan-id>.md` (progress preserved as-is) and the new plan starts fresh — announce the stashed Plan ID and the restore command (`plan-resume-greenteam <plan-id>`). Deliberate parking stays manual via `plan-stash-greenteam`.
+- Fallback (Q62-a): an existing `📋 PLANNED` or `⏳ IN_PROGRESS` plan is **auto-stashed** to `.protocol/green_amber_red_workspace/stash/plan_<plan-id>.md` (progress + surgical anchors preserved as-is) and the new plan starts fresh — announce the stashed Plan ID and the restore command (`plan-resume-greenteam <plan-id>`). Deliberate parking stays manual via `plan-stash-greenteam`.
 - Mid-flight guard (Q64-a): if Amber is executing or a Red packet is open on the active plan, warn with both Plan IDs — *"Amber is executing `<active-id>`; start `<new-slug>` anyway? (confirm)"* — and require explicit confirmation before the stash-and-start.
-- Lists exact affected files and effort estimates in a task table.
+- Lists exact affected files, effort estimates, and mandatory surgical anchors (file, symbol, lines, change) per task.
 - **Does NOT modify source code.**
 
 ### `plan-stash-greenteam` (alias `stash-green`)
 - **Role**: 🟢 Green Team
-- Parks the active `plan.md` — whatever its status — to `.protocol/green_amber_red_workspace/stash/plan_<plan-id>.md`, preserving status, task checkboxes, and progress verbatim. `plan.md` itself is removed (workspace returns to no-active-plan, not to a blank plan).
+- Parks the active `plan.md` — whatever its status — to `.protocol/green_amber_red_workspace/stash/plan_<plan-id>.md`, preserving status, task checkboxes, progress, and surgical anchors verbatim. `plan.md` itself is removed (workspace returns to no-active-plan, not to a blank plan).
 - Stash = unfinished plans only; completed plans keep going to `archive/`. `ls stash/` is the unfinished-plan count.
 - Announce the Plan ID so user and agent reference the same plan from here on.
 
@@ -92,13 +92,19 @@ Available templates: `generic`, `backend`, `frontend`, `mobile`, `devops`.
 
 ### `review-greenteam` (alias `review-green`)
 - **Role**: 🟢 Green Team — any agent or model playing planner (this is what keeps planning agent-agnostic across sessions and models).
+- **Read-only phase**: agents MUST NOT edit `plan.md` or source files during `review-green`.
 - QA-checks the plan: is it good or bad, revise or not?
+- Anchor gate (mandatory): every task row — including verification/test tasks — MUST have a `**Task N:**` Surgical Anchors section (file, symbol, lines, change). Machine-check with `python3 green_amber_red_team_protocol/init_teams.py --validate-plan .protocol/green_amber_red_workspace/plan.md` (exit 1 = REVISE).
+- Header gate (warning): `Protocol Standard` must match `.protocol/versions.json`; attribution fields (`Planner`, `Reviewer A`) must be present.
+- Second-opinion rule: plans with P1 defects or any T3 task require `Reviewer B` attribution before APPROVE.
 - **APPROVE** → Amber may execute. **REVISE** → Green amends the plan, then re-reviews. Loop until APPROVE.
 
 ### `execute-amberteam` (alias `exec-amber`)
 - **Role**: 🟠 Amber Team
 - Reads `.protocol/green_amber_red_workspace/plan.md`.
 - Evaluates dependencies and affected files.
+- Uses Surgical Anchors as exact jump-points (file → symbol → lines) — no free-form file scanning.
+- Stale anchors (path/symbol/lines drifted beyond ±10 or renamed): re-anchor the row with corrected values, note it in task Notes, Green re-checks at `review-amberteam`.
 - Outputs a concise executive summary.
 - **Asks user:** *"Should the agent proceed with executing the plan and its tasks?"* — the confirmation gate survives the rename; "execute" never means "skip approval".
 - Upon confirmation, switches header to `⏳ IN_PROGRESS` and begins coding.
@@ -107,6 +113,7 @@ Available templates: `generic`, `backend`, `frontend`, `mobile`, `devops`.
 - **Role**: 🟢 Green Team (Auditor)
 - Runs when Amber Team finishes coding.
 - Inspects `git diff`, static analysis, and unit tests.
+- Re-checks any Amber re-anchored rows (corrected path/symbol/lines + Notes entry) before clearing.
 - If clean: updates plan status to `✅ COMPLETED` and prompts user to dispatch Red Team.
 - If defects found: flags tasks as `[ERROR]` or `[INCOMPLETE]` with remediation instructions.
 
@@ -114,10 +121,27 @@ Available templates: `generic`, `backend`, `frontend`, `mobile`, `devops`.
 - **Role**: 🟢 Green Team (audit-gate handoff)
 - Runs after `review-amberteam` passes and the user confirms dispatching Red Team.
 - If `redteam_enabled: false` in `.protocol/redteam/config.yml`: reply "red team is not available" and stop.
-- Builds a timestamped packet `packet_green_YYYYMMDD_HHMM/` in this workspace's `.protocol/redteam/inbox/`: brief (stamped), artifacts, defect-report template, Plan-ID citation (so red findings map to the exact plan even after stash/resume cycles), cross-ack of the previous packet done (or explicitly still-open).
+- Builds a timestamped packet `packet_green_YYYYMMDD_HHMM/` in this workspace's `.protocol/redteam/inbox/`: brief (stamped), artifacts, defect-report template, Plan-ID citation (so red findings map to the exact plan even after stash/resume cycles) + anchor file list (repo-relative paths per task, so the packet stays useful without source access), cross-ack of the previous packet done (or explicitly still-open).
 - New packet per mission cycle; append only for same-cycle top-ups. Always inform the user either way.
 - Delivery: `redteam_accessible: true` → copy to the red workspace's `.protocol/redteam/inbox/`; `false` → ask the user to carry it (brief stamps `return_to:` so the path is concrete).
 - Amber Team stays out of the QA loop: the team that passed review hands off, the team that wrote the code does not.
+
+### Plan Header, Attribution, and Mutation Authorization
+
+Every `plan.md` MUST carry:
+- `Protocol Standard: Traffic-Light Protocol vX.Y.Z` matching `.protocol/versions.json`.
+- `Planner (Green Team): <model id> (<app>)`.
+- `Reviewer A (Green Team): <model id> (<app>)`.
+- `Reviewer B (Green Team): <model id> (<app>)` when the plan contains P1 defects or any T3 task.
+
+Structural changes to `plan.md` may only be made by:
+- `plan-greenteam` (new plan),
+- `plan-greenteam --edit` / `--log-edit "MODEL: action"` (explicit edit — logged to `plan_changelog.md`, hash re-snapshotted), or
+- human user direct edits.
+
+Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`).
+
+Any other model mutation during read-only phases MUST halt and ask the user whether to revert, keep, or formally approve the change. `--check` reports `plan_modified_since_snapshot` for drift review.
 
 ### Red Team commands (own session, own workspace copy, `side: red`)
 
@@ -139,7 +163,7 @@ Red Team testing happens in an **isolated session** with zero developer bias. Re
 
 ### Defect ledger (`.protocol/green_amber_red_workspace/defects.md`, green side)
 
-Single-writer-per-field, append-only history. **Red writes findings** — via defect reports only, never this file. **Green transcribes** findings here at `review-redteam` and owns every fix-lifecycle field (`ACKED → IN_FIX → FIXED → VERIFIED → CLOSED`, each stamped who + when + packet ref + Plan-ID). Amber's fixes flip linked task rows; Green reconciles. Reopening a `CLOSED` defect creates a NEW row referencing the old ID. Template: `templates/defect_ledger.md`; created empty by init (never overwritten). Red-side visibility comes through per-packet open-defect snapshots — `recheck-redteam` diffs before reporting so sequential teams never duplicate. IDs: `BUG-YYYYMMDD-NNN` + severity.
+Single-writer-per-field, append-only history. **Red writes findings** — via defect reports only, never this file. **Green transcribes** findings here at `review-redteam` and owns every fix-lifecycle field (`ACKED → IN_FIX → FIXED → VERIFIED → CLOSED`, each stamped who + when + packet ref + Plan-ID). Linked-task cells cite the anchor for precision (`Task 2 (views.py::ViewSet L50–L90)`). Amber's fixes flip linked task rows; Green reconciles. Reopening a `CLOSED` defect creates a NEW row referencing the old ID. Template: `templates/defect_ledger.md`; created empty by init (never overwritten). Red-side visibility comes through per-packet open-defect snapshots — `recheck-redteam` diffs before reporting so sequential teams never duplicate. IDs: `BUG-YYYYMMDD-NNN` + severity.
 
 ### `review-redteam` (alias `review-red`)
 - **Role**: 🟢 Green Team inspection (Red Team keeps no narrative control)
@@ -158,7 +182,8 @@ Single-writer-per-field, append-only history. **Red writes findings** — via de
 - **Role**: 🟢 Green Team drift audit. Convention checklist (no CLI yet):
 - Verify Amber side: plan schema, directive blocks match boilerplate version, CLI `--check` green.
 - Verify Red side: brief version vs templates, packet states (staged-undelivered, delivered-no-report + age, archived-complete), wrong-side evidence (wrong-infix packets), `config.yml` side/reachability sanity.
-- Verify ledger: findings without IDs, transitions missing who/when/packet stamps, `FIXED`-but-never-`VERIFIED` aging, red-side ledger writes (forbidden — findings travel via reports only).
+- Verify ledger: findings without IDs, transitions missing who/when/packet stamps, `FIXED`-but-never-`VERIFIED` aging, red-side ledger writes (forbidden — findings travel via reports only), linked tasks missing anchor refs.
+- Verify anchors: `--check` reports `anchors_ok` (+ `anchors_violations`); `--validate-plan <path>` gates `review-greenteam`.
 - Present a drift matrix and ask the user (`Q1-a` style): realign? Realignment = re-issue brief, re-inject directives, archive orphans — only on approval.
 
 ### Red Team packet exchange (`.protocol/redteam/`)
@@ -206,6 +231,25 @@ When `plan-greenteam` creates a plan, it MUST follow this format:
 | 2 | [Task 2] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | |
 | 3 | Verification & Tests | `[PLANNED]` | Amber Team | • `path/to/tests` | ~10m | |
 
+### 📐 Surgical Anchors
+<!-- Mandatory per task — including verification/test tasks (anchored to their test files). File = repo-relative path (new files: full new path). Symbol = function/class/method (new files: `(new file)`). Lines = approximate range (new files: `L1–Ln (new)`). Change = INSERT | REPLACE | DELETE | ADD FIELD -->
+**Task 1: [Task 1]**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `path/to/file` | `symbolName()` | L10–L25 | REPLACE | [Surgical edit reason] |
+
+**Task 2: [Task 2]**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `path/to/file` | `AnotherSymbol` | L50–L75 | INSERT | [Surgical edit reason] |
+
+**Task 3: Verification & Tests**
+| File | Symbol | Lines | Change | Notes |
+|:---|:---|:---|:---|:---|
+| `path/to/tests` | `test_symbolName()` | L1–L30 | REPLACE | [Assert the Task 1–2 edits] |
+
+Change types: `INSERT` = new code/file, `REPLACE` = modify in place, `DELETE` = remove code, `ADD FIELD` = schema/state/prop addition. Stale anchors (drifted beyond ±10 lines or renamed): Amber re-anchors the row + notes it; Green re-checks at `review-amberteam`. Validate with `--validate-plan <path>`; `--check` reports `anchors_ok`.
+
 ## 3. Verification Plan
 [Exact commands to run to prove correctness]
 ```
@@ -222,6 +266,7 @@ When `plan-greenteam` creates a plan, it MUST follow this format:
 - [ ] Master agent directives reference the 12 commands + aliases: `plan-greenteam` (`plan-green`), `plan-stash-greenteam` (`stash-green`), `plan-resume-greenteam` (`resume-green`), `review-greenteam` (`review-green`), `execute-amberteam` (`exec-amber`), `review-amberteam` (`review-amber`), `send-redteam` (`send-red`), `verify-green-amber-red-team`, `review-redteam` (`review-red`), `test-redteam` (`test-red`), `finish-redteam` (`finish-red`), `recheck-redteam` (`recheck-red`).
 - [ ] `.protocol/redteam/` skeleton exists with `config.yml` (`side:` stamped); all runtime gitignored via `.protocol/`.
 - [ ] `defects.md` exists green-side (from template, never overwritten); every row stamped; no red-side ledger writes.
+- [ ] `plan.md` tasks carry mandatory Surgical Anchors sub-sections (file, symbol, lines, change) — including verification tasks; `--validate-plan` passes and `--check` reports `anchors_ok: true`.
 
 ---
 

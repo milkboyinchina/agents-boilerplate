@@ -26,6 +26,38 @@ Agent directives for this boilerplate collection repo.
 2. **Listing order**: protocol-listing tables and sections are alphabetical by protocol folder name (green, handoff, question, tier). The green 12-command table keeps its own owner→alphabetical rule — different table, different sort key.
 3. **README benefit section**: every boilerplate README carries `## 💡 Why use this?` right after the intro — one-line benefit plus a `Without this protocol | With this protocol` comparison table.
 4. **Runtime gitignore**: each bootstrap CLI ensures the single `.protocol/` line at init (idempotent, skip-if-present, stale per-path lines pruned); source folders stay committed. Users opt out by deleting the line.
-5. **Changelog**: every change logged in `CHANGELOG.md` reverse-chronological order; never rewrite history entries.
+5. **Changelog**: every change logged in `CHANGELOG.md` reverse-chronological order; author MUST follow `<model id> (<app name>)` format (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`); never rewrite history entries.
 6. **New protocols**: follow `NEW_PROTOCOL_CHECKLIST.md` before first commit.
 7. **Custom command naming**: team-scoped commands use `<verb>-<team>` with a short alias (`plan-greenteam`/`plan-green`, `exec-amber`, `send-red`); protocol-wide commands use `<verb>-<protocol>` (`verify-green-amber-red-team`, no alias). Document both forms in the canonical alias table and cover both in verification greps.
+
+<!-- protocol-block:green-amber-red v1.5.2 -->
+### 🚦 Traffic-Light Team Collaboration Protocols
+
+1. **Single Source of Truth**: All active implementation plans MUST live in `.protocol/green_amber_red_workspace/plan.md`. Every plan carries a `Plan-ID: <slug>-YYYYMMDD-HHMM` header (filename-derived, never reused) — cited in packets, defect rows, and stash listings so agent and user track the same plan. Repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`. CWD at execution time IS the repo root; resolve all plan/packet paths relative to it.
+2. **Auto-Archiving**: Before creating a new plan via `plan-greenteam`, if the current plan is `✅ COMPLETED`, move it to `.protocol/green_amber_red_workspace/archive/plan_YYYYMMDD_HHMM.md`. If it is unfinished (`📋 PLANNED` / `⏳ IN_PROGRESS`), auto-stash it to `.protocol/green_amber_red_workspace/stash/plan_<plan-id>.md` instead — announce the Plan ID + restore command. Mid-flight work (Amber executing, Red packet open): warn with both Plan IDs and require explicit confirmation first.
+3. **Core Shortcuts** (aliases accepted everywhere):
+   - `plan-greenteam <prompt>` (`plan-green`): Green Team drafts a fresh `.protocol/green_amber_red_workspace/plan.md` (`📋 PLANNED`, fresh Plan-ID) detailing all affected files and surgical anchors. Touches NO source code.
+   - `plan-stash-greenteam` (`stash-green`): Park the active plan to `stash/` (status + progress preserved verbatim); workspace returns to no-active-plan.
+   - `plan-resume-greenteam <plan-id>` (`resume-green`): List `stash/` when no ID is given; restore the chosen plan to `plan.md` intact (a different active unfinished plan stashes first).
+   - `review-greenteam` (`review-green`): Any agent/model playing planner QA-checks the plan (APPROVE → execute, REVISE → amend + re-review). Machine anchor validation (`--validate-plan`) must pass before APPROVE.
+   - `execute-amberteam` (`exec-amber`): Amber Team inspects `.protocol/green_amber_red_workspace/plan.md`, summarizes it, and asks the user: *"Should the agent proceed with executing the plan and its tasks?"*
+   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion.
+   - `send-redteam` (`send-red`): Green Team builds a timestamped packet in `.protocol/redteam/inbox`, delivers it if the red workspace is reachable, else asks the user to carry it.
+   - `review-redteam` (`review-red`): Green Team reads the defect report, records verdict PASS (stays `✅ COMPLETED`) or FAIL (reopen, back to `⏳ IN_PROGRESS`, Amber fixes, re-audit), then archives the packet.
+   - `verify-green-amber-red-team`: Green Team audits configs, packets, versions, and plan anchors, then asks whether to realign.
+   - Red Team (own session): `test-redteam` (`test-red`) plans + tests a packet; `finish-redteam` (`finish-red`) writes the outbox verdict; `recheck-redteam` (`recheck-red`) revisits inbox + outbox and asks what to do next.
+4. **Packets**: `.protocol/redteam/inbox|outbox` hold ACTIVE timestamped packets (`packet_green|red_YYYYMMDD_HHMM`); `*-archive` holds inactive ones. New packets cross-ack the previous packet done; only acked-done packets archive. `.protocol/redteam/config.yml` declares `side:` (green|red), reachability, and the redteam kill switch.
+5. **Surgical Anchors (Mandatory per Task)**: Every task row in `plan.md` MUST include a "Surgical Anchors" sub-section listing, for each edit point:
+   - **File**: exact repo-relative path (new files: full new path)
+   - **Symbol**: function / class / method / field name that will change. Use `(new symbol)` for new methods/classes and `(new file)` for new files.
+   - **Lines**: approximate line range (±10 lines acceptable; new files: `L1–Ln (new)`)
+   - **Change**: `INSERT` | `REPLACE` | `DELETE` | `ADD FIELD` — INSERT = new code/file/symbol, REPLACE = modify in place, DELETE = remove code, ADD FIELD = schema/state/prop addition
+   Verification & test tasks anchor their test files like any other task. Green Team populates anchors during `plan-greenteam`; Amber Team uses them as exact jump-points — no free-form file scanning. Stale anchors (path/symbol/lines drifted beyond ±10 or renamed): Amber re-anchors the row with corrected values, notes it in task Notes, and Green re-checks at `review-amberteam`. Stash/resume/archive preserve anchors verbatim; `send-redteam` cites the Plan-ID + anchor file list in the packet.
+6. **Plan Header & Attribution**: Every `plan.md` MUST carry:
+   - `Protocol Standard: Traffic-Light Protocol vX.Y.Z` matching `.protocol/versions.json`.
+   - `Planner (Green Team): <model id> (<app>)`.
+   - `Reviewer A (Green Team): <model id> (<app>)`.
+   - `Reviewer B (Green Team): <model id> (<app>)` when the plan contains P1 defects or any T3 task.
+7. **Read-Only Plan Mode**: `plan-greenteam` drafting and `review-greenteam` are strictly read-only. Agents MUST NOT edit `plan.md` or source files during these phases. Transition to mutable execution requires explicit user command `execute-amberteam` or `plan-greenteam --edit`.
+ 8. **Plan Mutation Authorization**: Structural changes to `plan.md` may only be made by `plan-greenteam` (new plan), `plan-greenteam --edit` / `--log-edit` (explicit edit, logged + re-snapshotted), or human edits. Amber Team execution updates are authorized in place: task status cells, re-anchored lines + Notes entries, and Lifecycle/Active Task flips during `execute-amberteam` (log structural re-anchors via `--log-edit`). Any other model mutation during read-only phases MUST halt execution and ask the user whether to revert, keep, or formally approve the change. All structural edits are logged to `.protocol/green_amber_red_workspace/plan_changelog.md` with timestamp and model ID; `--check` reports `plan_modified_since_snapshot` for drift review.
+<!-- /protocol-block:green-amber-red -->

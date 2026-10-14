@@ -12,7 +12,9 @@ application source code — endpoints, binaries, and schemas in `artifacts/` onl
 ## 2. Scope under test
 
 - Plan version: PLAN_VERSION
+- Plan-ID: PLAN_ID (cited so findings map to the exact plan across stash/resume cycles)
 - Changed surface: CHANGED_SURFACE (endpoints / features / binaries)
+- Anchor file list: ANCHOR_FILES (repo-relative paths per task from the plan's Surgical Anchors — orientation only, no source access)
 - Red teams on this mission: RED_TEAM_COUNT (1, or 2 sequential A→B; B sees A's report)
 
 ## 3. Isolation rules

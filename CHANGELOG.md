@@ -2,6 +2,127 @@
 
 All changes to this boilerplate collection MUST be logged here in **reverse-chronological order**.
 
+> ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
+
+## 📝 [2026-10-14] RFC v1.6.0 Protocol Hardening: Planner Re-Sign (rev 2)
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `protocol-hardening-rfc-v1.6.md`: planner re-sign of consolidated rev 2 — new §16.4 tracker row (all columns ✅, APPROVE, no errata); banner + status + gate note updated to re-signed/awaiting-user-go. No body (§0–§13) changes; no source code touched.
+  - Anchor re-verification against live `init_teams.py` (1493 lines, `__version__ = "1.5.2"`): all §5 anchors hit exactly — `_DIRECTIVE_CORE` L109, `DIRECTIVE_BLOCK` L140, `LEDGER_NAME` L325, `ensure_ledger()` L328, `archive_completed_plan()` L580 (L585 substring bug still present — G8/F1 confirmed live), `PLAN_TEMPLATES` L603, `validate_plan_header()` L909, `validate_anchors()` L925, `status_check()` L1218, `parse_args()` L1303, `main()` L1395. Zero `L1399`/`v1.5.1` stragglers in the body. `defect_ledger.md` header at L8 with no `Plan-ID` column (F2 confirmed live).
+  - Rev-2 detail check (§16.1): gap open-row cap = 10 present and consistent (§4.3, §7, §11); E7 as its own enforcement item (§5, A.5, §9, §11); Phase A task list A.1–A.7 complete with anchors + Verify (§8). All three confirmed.
+  - Tree state noted for STEP 2: uncommitted (HEAD `5a99c9d`, tag `v1.2.0` only) — Phase 0.1 commit/tag still pending; RFC file itself untracked.
+- **Quality & Verification Results**: Review-only; read-only shell checks (`wc`, `git status`, `git tag`, `git log`). No source code changed, no plan drafted (STEP 2 awaits user "go").
+
+---
+
+## 📝 [2026-10-14] RFC v1.6.0 Protocol Hardening: Consensus Review (Antigravity)
+- **Agent / Author**: Claude Opus 5.5 (Antigravity)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `protocol-hardening-rfc-v1.6.md`: appended §15 consensus review — verified blockers F1 (archive substring-match bug at `archive_completed_plan()` L586), F2 (defect ledger lacks `Plan-ID` join key), F3 (v1.3–v1.5.2 uncommitted; HEAD tag `v1.2.0`); design amendments A1–A7 (incl. `🔁 REAUDIT_PENDING` lifecycle state replacing E1 changelog scan); token-saving amendments T1–T5 (script-mediated reads, single aggregate `--check`, directive-block budget, per-task `Verify` column, fixed verdict stub); revised Phase 0/A/B phasing. Sign-off: APPROVE-WITH-AMENDMENTS.
+  - `protocol-hardening-rfc-v1.6.md`: added §16 — user decisions (A1 `REAUDIT_PENDING` accepted; F1–F3 as Phase 0 preconditions), role split (other agent plans + executes; Claude Opus 5.5 reviews only), planner handoff, `review-greenteam`/`review-amberteam` gate checklists, and §16.4 consensus sign-off tracker; top banner points to §14–§16.
+  - `protocol-hardening-rfc-v1.6.md` **rev 2**: consolidated all §14–§17 amendments into the body (§0–§13) so the planner reads one consistent spec — header (status, v1.5.2→v1.6.0, author format, roles: Muse Spark plans/executes, Claude Opus 5.5 reviews, filename settled); TL;DR; gap catalog (+G8 archive substring bug); §4.3 script-mediated pre-flight + cap 10; §5 rewritten as E0–E7 (E0 archive fix, E1 `REAUDIT_PENDING` without changelog scan, `Plan-ID` ledger column, scoped `--check-ledger`/`ledger_stale_rows`, `Verify` column + manual-verify, checkable E6, E7 aggregate gate + verdict stub); §6 ≤3-line directive budget, flags under `verify-green-amber-red-team`; §8 phased task tables with `Verify` per task; §9 sanitized fixture; §10–§12 phased rollout, per-phase acceptance, resolved Q-A/B/C; §14–§17 marked history-only; §15 L586→L585 own-typo fix; §16 tracker requires Muse Spark re-sign of rev 2.
+- **Quality & Verification Results**: Review-only; no source code changed. Anchors re-verified against live `init_teams.py`.
+
+---
+
+## 📝 [2026-10-11] Green/Amber/Red Protocol v1.5.2: Repo-Local Plan Hard Gate
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `green_amber_red_team_protocol/init_teams.py`: Bumped `__version__ = "1.5.1" → "1.5.2"` (code + 5 embedded + 5 file template stamps). Rule 1 hard gate: repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`; CWD at execution time IS the repo root. Mirrored in `WORKSPACE_README`.
+  - `SKILL.md`: same Rule 1 gate in Required Directives; completion criterion `v1.5.0` → `v1.5.2`.
+  - `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`: `plan-greenteam` gains repo-local-only gate.
+  - `AGENTS.md`: stale `v1.5.1` block replaced via `init_teams.py` (now `v1.5.2` with hard gate).
+- **Quality & Verification Results**:
+  - `py_compile` clean; fresh sandbox `--init-plan` → `--validate-plan` OK; `--check` reports `version_ok/plan_version_ok/anchors_ok: True`.
+- **Known limits (not this round)**: Reviewer-B/P1/T3 second-opinion rule still prose-only; `--validate-plan` exit code still ignores header warnings.
+
+---
+
+## 📝 [2026-09-23] Green/Amber/Red Protocol v1.5.1: Wire Plan-Edit Logging + Amber Carve-Out
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `green_amber_red_team_protocol/init_teams.py`: Bumped `__version__ = "1.5.0" → "1.5.1"` (code + 5 embedded + 5 file template stamps).
+  - Wired the v1.5.0 dead code: new `--log-edit "MODEL: action"` flag (logs to `plan_changelog.md` + re-snapshots the plan hash as the new baseline); `generate_plan` logs creation + snapshots; new `ensure_plan_changelog()` at init (green side, never overwrite); new hash-snapshot helpers (`snapshot_plan_hash()`, `plan_modified_since_snapshot()`); `--check` gains `plan_changelog_exists` + `plan_modified_since_snapshot` (null when no plan/baseline — legacy-safe).
+  - Rule 8 Amber carve-out (was self-contradictory): structural changes via plan-greenteam/--edit/--log-edit/human; Amber execution updates (status cells, re-anchors + Notes, Lifecycle/Active Task flips) authorized in place. Mirrored in `_DIRECTIVE_CORE`, workspace README, `SKILL.md`, `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`.
+  - Detection is honest reporting, not enforcement: point-in-time CLI reports drift; halting stays an agent behavior.
+  - `proposals/RFC-v1.5.0.md`: moved implemented RFC out of root (no content change).
+  - Protocol README CLI table gains the `--log-edit` row.
+- **Quality & Verification Results**:
+  - `py_compile` clean; sandbox matrix (below) green; idempotent re-run clean.
+- **Known limits (not this round)**: Reviewer-B/P1/T3 second-opinion rule still prose-only (no validator detection); `--validate-plan` exit code still ignores header warnings; protocol README still lacks full Rules 6–8 section; version stamp still a 10-spot manual sweep.
+
+---
+
+## 📝 [2026-09-23] Roadmap: Tackle Order Revised + Proposal Links
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `TODO.md`: tackle order revised — `prompt_cache_protocol/` inserted at #5 (dependency-free, small scope, lands early so later build sessions burn fewer tokens); memory/decision/release shift down, onboarding stays last, Tier IDs fill floats at #10. All 7 planned protocols link their `proposals/` file for pre-build reading.
+  - `README.md` roadmap: "Six" → "Seven" protocols + `prompt_cache_protocol/` bullet; fixed stale "structural change in progress (item 1)" line — item 1 is ✅ done.
+- **Quality & Verification Results**:
+  - Markdown-only change; re-read both files — order, links, and sections intact; no code touched.
+
+---
+
+## 📝 [2026-09-23] Green/Amber/Red Protocol v1.5.0: Plan Header, Mutation Authorization, and Second-Opinion Review
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `green_amber_red_team_protocol/init_teams.py`: Bumped `__version__ = "1.4.0" → "1.5.0"`. Added Rules 6–8 to `_DIRECTIVE_CORE`: plan header/version auto-stamping, model attribution (`Planner`, `Reviewer A`, `Reviewer B` for P1/T3 plans), read-only plan-mode boundary, and plan mutation authorization with audit logging to `plan_changelog.md`.
+  - `validate_anchors()` enhanced: distinguishes `(new symbol)` / `(new file)` markers from `REPLACE`/`DELETE`/`ADD FIELD`; `INSERT` anchors must carry new-symbol/file markers.
+  - New `validate_plan_header()` checks `Protocol Standard` version and attribution fields; integrated into `--validate-plan` and `--check` with `plan_version_ok`, `plan_attribution_ok`, and `plan_header_warnings`.
+  - New `log_plan_edit()` helper appends timestamped model-ID entries to `{workspace}/plan_changelog.md`.
+  - All 5 plan templates (`generic`, `backend`, `frontend`, `mobile`, `devops`) updated with `Protocol Standard`, `Reviewer A`, and `(new symbol)` examples; embedded `PLAN_TEMPLATES` kept in sync.
+  - `SKILL.md`, `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`, and `AGENTS.md` updated to v1.5.0 rules.
+- **Quality & Verification Results**:
+  - `py_compile` clean.
+  - All 5 templates pass `--validate-plan`.
+  - `--check` on a fresh workspace reports `plan_version_ok`, `plan_attribution_ok`, and `anchors_ok` correctly.
+
+---
+
+## 📝 [2026-09-23] TODO.md: Drop Stale Consolidation Item
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `TODO.md`: removed the stale unchecked "Planned structural changes → `.protocol/` runtime consolidation" item (with its now-empty section header). It duplicated the completed Tackle-order item 1 (Q58-a/Q59-a, logged 2026-09-11) and listed its open questions as still open.
+- **Quality & Verification Results**:
+  - Full file re-read: tackle order, planned protocols, backlog, and done sections intact; no other stale duplicates.
+
+---
+
+## 📝 [2026-09-23] Green/Amber/Red Protocol v1.4.0: Anchor Validation + Lifecycle
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `green_amber_red_team_protocol/init_teams.py`: Bumped `__version__ = "1.3.0" → "1.4.0"`. Rule 5 expanded: change-type glossary (`INSERT` = new code/file, `REPLACE` = modify in place, `DELETE` = remove code, `ADD FIELD` = schema/state/prop addition), new-file convention (full new path, `(new file)`, `L1–Ln (new)`), verification tasks anchor test files, stale-anchor re-anchor rule, stash/resume/archive preserve anchors verbatim, `send-redteam` cites Plan-ID + anchor file list. Enum delimiter standardized to `|`; workspace README wording aligned ("no free-form file scanning").
+  - Single-source templates: new `_load_plan_template()` prefers sibling `templates/plan_<name>.md` (reviewed source), falls back to embedded `PLAN_TEMPLATES` (synced to full anchor coverage for vendored copies without `templates/`). Fixes `--init-plan` emitting anchor-less plans.
+  - Machine enforcement: new `validate_anchors()` (every task-table row needs a `**Task N:**` section; anchor rows need 5 columns, valid `Change` enum, parseable `Lx–Ly` range) + `--validate-plan <path>` CLI (exit 0/1) + `--check` gains `anchors_ok` / `anchors_violations`. `review-greenteam` anchor-gated.
+  - Full task coverage: all 5 plan templates now anchor every task row including verification/tests (previously only Tasks 1–2).
+  - Lifecycle linkage: `execute-amberteam` uses anchors as jump-points; `review-amberteam` re-checks re-anchored rows; `verify` audits `anchors_ok`; redteam brief gains Plan-ID + anchor file list; defect ledger `Linked task` cites anchor (`Task 2 (views.py::ViewSet L50–L90)`).
+  - Docs: `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`, `SKILL.md`, `README.md` (CLI table gains `--validate-plan`), brief/ledger templates.
+- **Quality & Verification Results**:
+  - `py_compile` clean; fresh sandbox install green (`version_ok`, `anchors_ok`, idempotent re-run).
+  - All 5 templates pass `--validate-plan` (file + embedded-fallback paths); negatives fail correctly (missing Task section, bad Change enum, no task table).
+
+---
+
+## 📝 [2026-09-23] Green/Amber/Red Protocol v1.3.0: Mandatory Surgical Anchors in Plans
+- **Agent / Author**: Gemini 3.8 Flash (Antigravity)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Scope / Components**:
+  - `green_amber_red_team_protocol/init_teams.py`: Bumped `__version__ = "1.3.0"`. Added Rule 5 (Surgical Anchors mandate) to `_DIRECTIVE_CORE` and `WORKSPACE_README`.
+  - Surgical Anchors mandate: Every task row in `plan.md` MUST specify exact jump-points: repo-relative file path, target symbol/function/class, approximate line range (±10 lines), and change type (`INSERT` · `REPLACE` · `DELETE` · `ADD FIELD`). Prevents token bloat, re-scanning large files, and execution drift by Amber Team executors.
+  - Plan Templates updated: Added `### 📐 Surgical Anchors` sub-sections across `plan_generic.md`, `plan_mobile.md`, `plan_backend.md`, `plan_frontend.md`, and `plan_devops.md`.
+  - Documentation & Skill: Updated `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`, `SKILL.md`, and `README.md` to document the anchor mandate and verification checklist criteria.
+- **Quality & Verification Results**:
+  - Python AST syntax validation clean on `init_teams.py`.
+  - All plan templates validated for markdown anchor tables.
+
 ---
 
 ## 📝 [2026-09-11] Upgrade Lifecycle: Versions + Backup/Restore + Uninstall (Q60-a/Q61-a)

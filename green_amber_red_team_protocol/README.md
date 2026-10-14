@@ -81,11 +81,11 @@ Or tell any AI assistant:
 | Owner | Command | Alias | Role |
 |:---|:---|:---|:---|
 | 🟠 Amber | `execute-amberteam` | `exec-amber` | Confirm → code → mark tasks; fixes Red FAIL findings on re-open |
-| 🟢 Green | `plan-greenteam <prompt>` | `plan-green` | Draft fresh `plan.md` (`📋 PLANNED`, Plan-ID stamped); unfinished active plan auto-stashes |
+| 🟢 Green | `plan-greenteam <prompt>` | `plan-green` | Draft fresh `plan.md` (`📋 PLANNED`, Plan-ID stamped) with surgical anchors; unfinished active plan auto-stashes |
 | 🟢 Green | `plan-resume-greenteam <id>` | `resume-green` | List `stash/` / restore parked plan to `plan.md` intact |
-| 🟢 Green | `plan-stash-greenteam` | `stash-green` | Park active `plan.md` → `stash/` (status + progress intact) |
-| 🟢 Green | `review-amberteam` | `review-amber` | Audit Amber's diff + tests → `✅ COMPLETED` or flag defects |
-| 🟢 Green | `review-greenteam` | `review-green` | Plan QA by any agent/model: APPROVE → execute, REVISE → amend + re-review |
+| 🟢 Green | `plan-stash-greenteam` | `stash-green` | Park active `plan.md` → `stash/` (status + progress + anchors intact) |
+| 🟢 Green | `review-amberteam` | `review-amber` | Audit Amber's diff + tests + re-anchored rows → `✅ COMPLETED` or flag defects |
+| 🟢 Green | `review-greenteam` | `review-green` | Plan QA by any agent/model: APPROVE → execute, REVISE → amend + re-review (`--validate-plan` must pass) |
 | 🟢 Green | `review-redteam` | `review-red` | Read defect report → verdict PASS/FAIL → reopen flow → archive packet |
 | 🟢 Green | `send-redteam` | `send-red` | Build + stage packet, deliver if reachable else user-carry |
 | 🟢 Green | `verify-green-amber-red-team` | — | Drift audit (configs, packets, versions) → `Q1-a` realign turn |
@@ -116,7 +116,7 @@ Both sides carry this layout (created by `init_teams.py --side green|red`):
 * Kill switch: `redteam_enabled: false` → `send-redteam`/`review-redteam` reply "red team is not available" and stop.
 * Risk tiers: default **isolated dir**, high-risk **air-gap**, low-risk fast loops may share a workspace — chosen per mission, switchable in `config.yml`.
 * Sequential dual-red (high-risk opt-in): Green → A → user carries A-outbox → B inbox → B `recheck-redteam` → test → `finish-redteam` appends (author-tagged, never rewrites A); either FAIL = FAIL.
-* Defect ledger: `.protocol/green_amber_red_workspace/defects.md` (green side; template `templates/defect_ledger.md`). Red writes findings via reports only — never the ledger; Green transcribes at `review-redteam` and owns fix fields (`OPEN→ACKED→IN_FIX→FIXED→VERIFIED→CLOSED`, all stamped). IDs: `BUG-YYYYMMDD-NNN` + Plan-ID (findings map to the exact plan across stash/resume cycles).
+* Defect ledger: `.protocol/green_amber_red_workspace/defects.md` (green side; template `templates/defect_ledger.md`). Red writes findings via reports only — never the ledger; Green transcribes at `review-redteam` and owns fix fields (`OPEN→ACKED→IN_FIX→FIXED→VERIFIED→CLOSED`, all stamped). IDs: `BUG-YYYYMMDD-NNN` + Plan-ID (findings map to the exact plan across stash/resume cycles). Linked-task cells cite the anchor (`Task 2 (views.py::ViewSet L50–L90)`).
 
 ---
 
@@ -138,8 +138,10 @@ python3 green_amber_red_team_protocol/init_teams.py [OPTIONS]
 |:---|:---|
 | `--dry-run` | Print what would be created without writing to disk. |
 | `--force` | Overwrite existing `.protocol/green_amber_red_workspace/README.md`. |
-| `--check` | Report whether the workspace is already initialized. |
+| `--check` | Report whether the workspace is already initialized (incl. `anchors_ok` when a plan exists). |
 | `--json` | Output `--check` results as JSON. |
+| `--validate-plan <path>` | Validate Surgical Anchors in a plan file (exit 0 valid, 1 violations). |
+| `--log-edit "MODEL: action"` | Log an authorized plan edit + re-snapshot the plan hash. |
 | `--init-plan "Title"` | Create an initial `plan.md` with the given title. |
 | `--template {generic,backend,frontend,mobile,devops}` | Plan template to use (default: generic). |
 | `--quiet` | Suppress non-essential output. |
@@ -161,7 +163,7 @@ python3 green_amber_red_team_protocol/init_teams.py [OPTIONS]
     │   ├── README.md               # local team reference
     │   ├── archive/                # completed plans
     │   ├── stash/                  # unfinished parked plans (ls stash/ = unfinished count)
-    │   └── plan.md                 # active implementation plan (Plan-ID header)
+    │   └── plan.md                 # active implementation plan (Plan-ID header, surgical anchors)
     └── redteam/
         ├── config.yml              # side: green, reachability, kill switch
         ├── inbox/ + outbox/        # active packets

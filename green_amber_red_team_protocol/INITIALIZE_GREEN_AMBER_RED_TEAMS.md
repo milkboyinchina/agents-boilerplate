@@ -113,6 +113,7 @@ Available templates: `generic`, `backend`, `frontend`, `mobile`, `devops`.
 - **Role**: 🟢 Green Team (Auditor)
 - Runs when Amber Team finishes coding.
 - Inspects `git diff`, static analysis, and unit tests.
+- Runs every task's `Verify` command; a defect-citing task with no covering test anchor (and no accepted `(manual-verify:)` reason) fails the review.
 - Re-checks any Amber re-anchored rows (corrected path/symbol/lines + Notes entry) before clearing.
 - If clean: updates plan status to `✅ COMPLETED` and prompts user to dispatch Red Team.
 - If defects found: flags tasks as `[ERROR]` or `[INCOMPLETE]` with remediation instructions.
@@ -185,6 +186,7 @@ Single-writer-per-field, append-only history. **Red writes findings** — via de
 - Verify Red side: brief version vs templates, packet states (staged-undelivered, delivered-no-report + age, archived-complete), wrong-side evidence (wrong-infix packets), `config.yml` side/reachability sanity.
 - Verify ledger: findings without IDs, transitions missing who/when/packet stamps, `FIXED`-but-never-`VERIFIED` aging, red-side ledger writes (forbidden — findings travel via reports only), linked tasks missing anchor refs.
 - Verify anchors: `--check` reports `anchors_ok` (+ `anchors_violations`); `--validate-plan <path>` gates `review-greenteam`.
+- Verify guards: `--check-reaudit <path>`, `--check-ledger [path]`, `--check-gaps [--brief --team <t>]` — all flags of `verify-green-amber-red-team`; failures-only text, full detail with `--json`.
 - Present a drift matrix and ask the user (`Q1-a` style): realign? Realignment = re-issue brief, re-inject directives, archive orphans — only on approval.
 
 ### Red Team packet exchange (`.protocol/redteam/`)

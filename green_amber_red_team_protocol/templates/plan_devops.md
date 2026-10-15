@@ -1,6 +1,6 @@
 # [Infrastructure / DevOps Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -13,12 +13,12 @@
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | Configuration Update | `[PLANNED]` | Amber Team | • `docker-compose.yml`<br>• `compose.yaml` | ~15m | |
-| 2 | Proxy / Network / Secrets | `[PLANNED]` | Amber Team | • `traefik/...`<br>• `.env.example` | ~20m | |
-| 3 | Deployment / CI Pipeline | `[PLANNED]` | Amber Team | • `.github/workflows/...` | ~15m | |
-| 4 | Smoke Tests & Verification | `[PLANNED]` | Amber Team | • `scripts/...` | ~15m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | Configuration Update | `[PLANNED]` | Amber Team | • `docker-compose.yml`<br>• `compose.yaml` | ~15m | `docker compose config` | |
+| 2 | Proxy / Network / Secrets | `[PLANNED]` | Amber Team | • `traefik/...`<br>• `.env.example` | ~20m | `curl -f http://localhost/health` | |
+| 3 | Deployment / CI Pipeline | `[PLANNED]` | Amber Team | • `.github/workflows/...` | ~15m | `docker compose ps` | |
+| 4 | Smoke Tests & Verification | `[PLANNED]` | Amber Team | • `scripts/...` | ~15m | `bash scripts/smoke.sh` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task. File = repo-relative path. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Lines = approximate range. Change = INSERT | REPLACE | DELETE | ADD FIELD -->

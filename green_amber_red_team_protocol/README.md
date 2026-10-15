@@ -143,6 +143,10 @@ python3 green_amber_red_team_protocol/init_teams.py [OPTIONS]
 | `--validate-plan <path>` | Validate Surgical Anchors in a plan file (exit 0 valid, 1 violations). |
 | `--check-reaudit <path>` | Fail (exit 1) when a plan is ✅ COMPLETED with Verdict: FAIL; exit 0 otherwise. |
 | `--log-edit "MODEL: action"` | Log an authorized plan edit + re-snapshot the plan hash. |
+| `--check-ledger [path]` | Check plan/ledger consistency (default: workspace plan.md); exit 1 listing stale defect IDs. |
+| `--check-gaps` | Fail when a Verdict: FAIL plan (active or archived) has no gap row (or no-process-gap note) citing its Plan-ID. |
+| `--brief` | With `--check-gaps`: print at most 5 one-line open gap patterns for pre-flight reads. |
+| `--team <team>` | With `--brief`: filter gap rows to this team (rows tagged all always match). |
 | `--init-plan "Title"` | Create an initial `plan.md` with the given title. |
 | `--template {generic,backend,frontend,mobile,devops}` | Plan template to use (default: generic). |
 | `--quiet` | Suppress non-essential output. |

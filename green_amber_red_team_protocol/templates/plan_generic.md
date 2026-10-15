@@ -1,6 +1,6 @@
 # [Feature / Fix Goal]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -13,11 +13,11 @@
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes / Reason |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | [Task 1] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | |
-| 2 | [Task 2] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | |
-| 3 | Verification & Tests | `[PLANNED]` | Amber Team | • `path/to/tests` | ~10m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes / Reason |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | [Task 1] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | `python3 -m py_compile path/to/file` | |
+| 2 | [Task 2] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | `python3 -m py_compile path/to/file` | |
+| 3 | Verification & Tests | `[PLANNED]` | Amber Team | • `path/to/tests` | ~10m | `pytest path/to/tests` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task. File = repo-relative path. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Lines = approximate range. Change = INSERT | REPLACE | DELETE | ADD FIELD -->

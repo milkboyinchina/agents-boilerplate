@@ -88,7 +88,7 @@ Inspect which agent directive files exist in the project (`AGENTS.md`, `CLAUDE.m
    - `plan-resume-greenteam <plan-id>` (`resume-green`): List `stash/` when no ID is given; restore the chosen plan to `plan.md` intact (anchors intact; a different active unfinished plan stashes first).
    - `review-greenteam` (`review-green`): Any planner QA-checks the plan (APPROVE → execute, REVISE → amend). Anchor gate: `init_teams.py --validate-plan <plan>` must pass.
    - `execute-amberteam` (`exec-amber`): Amber Team inspects `.protocol/green_amber_red_workspace/plan.md`, uses anchors as exact jump-points (no free-form scanning; stale anchors get re-anchored + noted), summarizes it, and asks user: *"Should the agent proceed with executing the plan and its tasks?"*
-   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion.
+   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion. FAIL ⇒ gaps.md row (or Gaps: none).
    - `send-redteam` (`send-red`): Green Team builds a timestamped packet, delivers if reachable, else asks the user to carry it.
    - `review-redteam` (`review-red`): Green Team records verdict PASS (done) or FAIL (reopen → fix → re-audit), transcribes findings into `defects.md` (`OPEN`, stamped, single-writer rule), then archives the packet.
    - `verify-green-amber-red-team`: Green Team audits configs, packets, versions, then asks whether to realign.
@@ -111,7 +111,8 @@ Before responding to the user, verify:
 - [ ] `.gitignore` contains the single `.protocol/` line.
 - [ ] `.protocol/redteam/` skeleton + `config.yml` (`side:` stamped) exist.
 - [ ] `.protocol/green_amber_red_workspace/README.md` documents personas, commands, lifecycle, and read-only boundaries.
-- [ ] At least one master agent directive file references the 12 Traffic-Light commands and v1.6.0 rules.
+- [ ] At least one master agent directive file references the 12 Traffic-Light commands and v1.6.1 rules.
 - [ ] `defects.md` exists green-side (from template, never overwritten); rows stamped; no red-side ledger writes.
-- [ ] `plan.md` carries required header fields and every task has Surgical Anchors; `--validate-plan` passes.
+- [ ] `plan.md` carries required header fields and every task has Surgical Anchors; `--validate-plan` passes (defect-citing tasks prove with a test `Verify` cell or accepted `manual-verify`).
 - [ ] Reviews emit the 4-line verdict stub (`Verdict: PASS|FAIL` / `Defects: <ids|none>` / `Gaps: <ids|none>` / `Next: <action>`); a review without the stub is rejected and re-run.
+- [ ] Pre-flight reads gap patterns via `--check-gaps --brief --team <t>` (at most 5 lines, never the full register); every FAIL verdict has a `gaps.md` row citing its Plan-ID (or a `Gaps: none` product-defect-only note); `--check-gaps` passes.

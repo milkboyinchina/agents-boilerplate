@@ -4,6 +4,16 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 
+## 📝 [2026-10-14] Green/Amber/Red Protocol v1.6.1: Ledger, Gaps, Verify Column (Phase B)
+- **Agent / Author**: Muse Spark (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]` (Amber executed `green-v160-phaseb-20261014-2207`, all 5 tasks verified; awaiting `review-amberteam`)
+- **Scope / Components**:
+  - `green_amber_red_team_protocol/init_teams.py`: Bumped `__version__ = "1.6.0" → "1.6.1"`. B.1: archive guard defect half (refuses when this plan's `Plan-ID` has ledger rows outside `VERIFIED`/`CLOSED`; legacy rows without `Plan-ID` never block). B.2: `--check-ledger [PATH]` (forward FIXED/VERIFIED join on Plan-ID + Task N; reverse scoped to COMPLETED defect-citing tasks only) + `ledger_ok` / `ledger_stale_rows` in `--check` (failures aggregate). B.3: verification hook in `validate_anchors()` (defect-citing tasks need a test-file `Verify` cell matching `test_*.py` / `*_test.py` / `*_test.dart` / `*.spec.ts` / `*.test.ts` by basename, or `(manual-verify:)`); `Verify` column in all 5 plan templates (file + embedded). B.4: `templates/gap_register.md` + `ensure_register()` (never overwrite) + `--check-gaps [--brief --team]` (FAIL scan covers active + archived plans; brief prints at most 5 lines) + `gaps_ok` in `--check` (failures aggregate). B.5: rule-3 gaps clause folded into the existing review line in place (zero new lines); flag docs under `verify-green-amber-red-team`.
+  - `templates/`, `SKILL.md`, `INITIALIZE_GREEN_AMBER_RED_TEAMS.md`, `README.md`: `Verify` columns, verdict-stub + gaps procedures, CLI flag rows (12-command table untouched).
+- **Quality & Verification Results**:
+  - `py_compile` clean; V1–V5 sandbox matrix green (archive block/pass, 4-way ledger fixtures, 3-way hook fixtures, gaps cover/brief/cap/never-overwrite, version parity + budget).
+  - Caught live during verify: hook matched whole backticked spans only (Verify *commands* like `pytest tests/test_x.py` missed) and matched directory prefixes (`tests/` broke the `test_*` glob) — fixed via per-token + basename matching.
+
 ## 📝 [2026-10-14] Traffic-Light Protocol v1.6.0 — Phase 0 + Phase A (re-audit gate)
 - **Agent / Author**: Muse Spark (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

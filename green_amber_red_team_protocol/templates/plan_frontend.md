@@ -1,6 +1,6 @@
 # [Frontend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -13,12 +13,12 @@
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | Component / View Implementation | `[PLANNED]` | Amber Team | • `src/components/...`<br>• `src/views/...` | ~25m | |
-| 2 | State / API Integration | `[PLANNED]` | Amber Team | • `src/stores/...`<br>• `src/api/...` | ~20m | |
-| 3 | Styling & Responsiveness | `[PLANNED]` | Amber Team | • `src/styles/...` | ~15m | |
-| 4 | Tests & Lint | `[PLANNED]` | Amber Team | • `src/**/*.test.*` | ~15m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | Component / View Implementation | `[PLANNED]` | Amber Team | • `src/components/...`<br>• `src/views/...` | ~25m | `npm run build` | |
+| 2 | State / API Integration | `[PLANNED]` | Amber Team | • `src/stores/...`<br>• `src/api/...` | ~20m | `npm run test:unit` | |
+| 3 | Styling & Responsiveness | `[PLANNED]` | Amber Team | • `src/styles/...` | ~15m | `npm run build` | |
+| 4 | Tests & Lint | `[PLANNED]` | Amber Team | • `src/**/*.test.*` | ~15m | `npm run lint` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task. File = repo-relative path. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Lines = approximate range. Change = INSERT | REPLACE | DELETE | ADD FIELD -->

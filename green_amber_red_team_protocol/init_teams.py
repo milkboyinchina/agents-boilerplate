@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fnmatch
 import hashlib
 import io
 import json
@@ -28,7 +29,7 @@ import tarfile
 from pathlib import Path
 from typing import Iterable
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 
 # Stable key for versions.json + backup bundles (survives protocol-copy renames).
 PROTOCOL_KEY = "green-amber-red"
@@ -116,7 +117,7 @@ _DIRECTIVE_CORE = """### 🚦 Traffic-Light Team Collaboration Protocols
    - `plan-resume-greenteam <plan-id>` (`resume-green`): List `stash/` when no ID is given; restore the chosen plan to `plan.md` intact (a different active unfinished plan stashes first).
    - `review-greenteam` (`review-green`): Any agent/model playing planner QA-checks the plan (APPROVE → execute, REVISE → amend + re-review). Machine anchor validation (`--validate-plan`) must pass before APPROVE.
    - `execute-amberteam` (`exec-amber`): Amber Team inspects `{workspace}/plan.md`, summarizes it, and asks the user: *"Should the agent proceed with executing the plan and its tasks?"*
-   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion. Every verdict is emitted as the 4-line stub (`Verdict` / `Defects` / `Gaps` / `Next`).
+   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion. Every verdict is emitted as the 4-line stub (`Verdict` / `Defects` / `Gaps` / `Next`). FAIL ⇒ gaps.md row (or Gaps: none).
    - `send-redteam` (`send-red`): Green Team builds a timestamped packet in `.protocol/redteam/inbox`, delivers it if the red workspace is reachable, else asks the user to carry it.
    - `review-redteam` (`review-red`): Green Team reads the defect report, records verdict PASS (stays `✅ COMPLETED`) or FAIL (reopen, back to `⏳ IN_PROGRESS`, Amber fixes, re-audit), then archives the packet.
    - `verify-green-amber-red-team`: Green Team audits configs, packets, versions, and plan anchors, then asks whether to realign.
@@ -324,6 +325,140 @@ def ensure_dirs(root: Path, *, dry_run: bool, quiet: bool) -> None:
 
 LEDGER_NAME = "defects.md"
 
+# Ledger statuses that close a defect (archive + ledger checks pass on these).
+_LEDGER_DONE_STATUSES = ("VERIFIED", "CLOSED")
+# Ledger statuses that count as "fixed" for the forward consistency check.
+_LEDGER_FIXED_STATUSES = ("FIXED", "VERIFIED")
+_PLAN_ID_RE = re.compile(
+    r"^\s*>?\s*\*\*Plan-ID\*\*:?\s*`([^`\n]*)`?", re.MULTILINE)
+_BUG_ID_RE = re.compile(r"BUG-[A-Za-z0-9-]+")
+_TEST_GLOBS = ("test_*.py", "*_test.py", "*_test.dart", "*.spec.ts", "*.test.ts")
+_MANUAL_VERIFY_RE = re.compile(r"\(manual-verify\s*:", re.IGNORECASE)
+
+
+def _row_has_proof(row_text: str) -> bool:
+    """A task-table row proves itself with a backticked test-file path matching
+    the configured globs, or with an explicit (manual-verify: reason) marker
+    that Green must accept at review time. Verify cells usually hold commands
+    (e.g. `pytest tests/test_x.py`), so every whitespace-separated token inside
+    backticked spans is matched, not just the whole span."""
+    spans = re.findall(r"`([^`\n]*)`", row_text)
+    candidates = []
+    for span in spans:
+        span = span.strip()
+        candidates.append(span)
+        for token in span.split():
+            candidates.append(token)
+            if "/" in token:
+                candidates.append(os.path.basename(token))
+    if any(fnmatch.fnmatch(c, g) for c in candidates for g in _TEST_GLOBS):
+        return True
+    return bool(_MANUAL_VERIFY_RE.search(row_text))
+
+
+def _cell(text: str) -> str:
+    return text.strip().strip("`").strip()
+
+
+def _ledger_rows(root: Path) -> list[tuple[str, str, str, str]]:
+    """Parse defects.md table rows → (bug_id, plan_id, status, linked_task).
+    Header, alignment, and short rows are skipped. Both shapes are accepted:
+    the 10-column template (Plan-ID at index 5, Status at 6) and legacy
+    9-column rows without Plan-ID (Status at 5); legacy rows yield an empty
+    plan_id so joins stay explicit. Never raises on hand-edited ledgers."""
+    rows = []
+    for ln in _read_text(root / WORKSPACE_DIR / LEDGER_NAME).splitlines():
+        stripped = ln.strip()
+        if not stripped.startswith("|") or stripped.startswith("| ID"):
+            continue
+        if re.match(r"^\|[\s:\-|]+\|$", stripped):
+            continue
+        cols = [_cell(c) for c in stripped.strip("|").split("|")]
+        if len(cols) >= 10:
+            rows.append((cols[0], cols[5], cols[6].upper(), cols[9]))
+        elif len(cols) == 9:
+            rows.append((cols[0], "", cols[5].upper(), cols[8]))
+    return rows
+
+
+def _plan_id_of(plan_text: str) -> str:
+    match = _PLAN_ID_RE.search(plan_text)
+    return _cell(match.group(1)) if match else ""
+
+
+def _blocking_defect_ids(root: Path, plan_id: str) -> list[str]:
+    """Ledger IDs joined to this Plan-ID whose Status is outside
+    VERIFIED/CLOSED. Empty plan_id matches nothing (legacy-safe)."""
+    if not plan_id:
+        return []
+    return sorted({bug for bug, pid, status, _ in _ledger_rows(root)
+                   if pid == plan_id and status not in _LEDGER_DONE_STATUSES})
+
+
+_STATUS_CELL_RE = re.compile(
+    r"📋|⏳|🔁|✅|\[PLANNED\]|\[IN_PROGRESS\]|\[COMPLETED\]|\[ERROR\]|"
+    r"\[INCOMPLETE\]|\[BLOCKED\]")
+
+
+def _task_table_rows(plan_text: str) -> list[tuple[int, list[str]]]:
+    """Numbered task-table rows → (number, cells). Header and alignment rows
+    never match (they carry no leading digit); column positions vary by
+    template, so callers locate the status cell by token, not index."""
+    rows = []
+    for ln in plan_text.splitlines():
+        m = re.match(r"^\|\s*(\d+)\s*\|", ln)
+        if m:
+            rows.append((int(m.group(1)),
+                         [c.strip() for c in ln.strip().strip("|").split("|")]))
+    return rows
+
+
+def _row_status(cells: list[str]) -> str:
+    for cell in cells[1:]:
+        if _STATUS_CELL_RE.search(cell):
+            return cell
+    return ""
+
+
+def _is_completed_status(cell: str) -> bool:
+    return "✅" in cell or "COMPLETED" in cell.upper()
+
+
+def check_ledger(plan_text: str, root: Path) -> list[str]:
+    """Bidirectional plan/ledger consistency. Returns stale IDs (empty = clean).
+    Forward: FIXED/VERIFIED rows join (Plan-ID + Task N) to a COMPLETED task;
+    unjoinable rows (no Plan-ID, foreign Plan-ID, no task link, task missing or
+    not completed) are stale and need backfill. Reverse (scoped): only
+    COMPLETED tasks citing a BUG-ID must map to a FIXED/VERIFIED/CLOSED row —
+    a PLANNED fix for an OPEN defect is the normal state, not drift."""
+    stale: list[str] = []
+    ledger = _ledger_rows(root)
+    by_id: dict[str, list[tuple[str, str]]] = {}
+    for bug, pid, status, _ in ledger:
+        by_id.setdefault(bug, []).append((pid, status))
+    plan_id = _plan_id_of(plan_text)
+    tasks = _task_table_rows(plan_text)
+    status_by_num = {n: _row_status(cols) for n, cols in tasks}
+    for bug, pid, status, linked in ledger:
+        if status not in _LEDGER_FIXED_STATUSES:
+            continue
+        nums = [int(n) for n in re.findall(r"Task\s+(\d+)", linked)]
+        if not pid or pid != plan_id or not nums:
+            stale.append(bug)
+            continue
+        for n in nums:
+            if not _is_completed_status(status_by_num.get(n, "")):
+                stale.append(bug)
+                break
+    for _, cols in tasks:
+        if not _is_completed_status(_row_status(cols)):
+            continue
+        for bug in _BUG_ID_RE.findall(" ".join(cols)):
+            if not any(s in _LEDGER_FIXED_STATUSES + ("CLOSED",)
+                       for _, s in by_id.get(bug, [])):
+                stale.append(bug)
+    return sorted(set(stale))
+
 
 def ensure_ledger(root: Path, *, dry_run: bool, quiet: bool) -> None:
     """Create an empty defect ledger from the template — never overwrite an
@@ -343,6 +478,112 @@ def ensure_ledger(root: Path, *, dry_run: bool, quiet: bool) -> None:
     ledger.parent.mkdir(parents=True, exist_ok=True)
     ledger.write_text(content, encoding="utf-8")
     _log(f"[WRITE] {ledger}", quiet=quiet)
+
+
+GAPS_NAME = "gaps.md"
+_GAP_OPEN_STATUSES = ("OPEN", "TRIAGED")
+
+
+def ensure_register(root: Path, *, dry_run: bool, quiet: bool) -> None:
+    """Create the protocol-gap register from the template — never overwrite an
+    existing one (same guard as ensure_ledger). Green side only."""
+    gaps = root / WORKSPACE_DIR / GAPS_NAME
+    if gaps.exists():
+        _log(f"[SKIP] {gaps} already exists (never auto-overwritten)", quiet=quiet)
+        return
+    template = Path(__file__).parent / "templates" / "gap_register.md"
+    content = _read_text(template) if template.exists() else "# Gap Register\n"
+    if dry_run:
+        _log(f"[DRY-RUN] Would create {gaps} from template", quiet=quiet)
+        return
+    gaps.parent.mkdir(parents=True, exist_ok=True)
+    gaps.write_text(content, encoding="utf-8")
+    _log(f"[WRITE] {gaps}", quiet=quiet)
+
+
+def _gap_rows(root: Path) -> list[tuple[str, str, str, str, str]]:
+    """Parse gaps.md table rows → (gap_id, team, pattern, plan_ref, status).
+    Header, alignment, and short rows are skipped; never raises."""
+    rows = []
+    for ln in _read_text(root / WORKSPACE_DIR / GAPS_NAME).splitlines():
+        stripped = ln.strip()
+        if not stripped.startswith("|") or stripped.startswith("| ID"):
+            continue
+        if re.match(r"^\|[\s:\-|]+\|$", stripped):
+            continue
+        cols = [_cell(c) for c in stripped.strip("|").split("|")]
+        if len(cols) < 10:
+            continue
+        rows.append((cols[0], cols[3].upper(), cols[4], cols[5], cols[6].upper()))
+    return rows
+
+
+def _fail_plan_ids(root: Path) -> list[str]:
+    """Plan-IDs (or filenames) of Verdict: FAIL plans, active and archived."""
+    ids = []
+    ws = root / WORKSPACE_DIR
+    candidates = [ws / PLAN_NAME]
+    archive = ws / ARCHIVE_DIR
+    if archive.exists():
+        candidates += sorted(archive.glob("plan_*.md"))
+    for path in candidates:
+        if not path.exists():
+            continue
+        text = _read_text(path)
+        match = _VERDICT_RE.search(text)
+        verdict = (match.group(1).strip().strip("`").upper() if match else "")
+        if verdict == "FAIL":
+            ids.append(_plan_id_of(text) or path.name)
+    return ids
+
+
+def check_gaps(root: Path) -> list[str]:
+    """FAIL-verdict Plan-IDs with no gap coverage. Empty = clean. A plan is
+    covered by a gaps.md row citing its Plan-ID, or by a `Gaps: none` note
+    (product defect only) in the plan text itself."""
+    uncovered = []
+    cited: set[str] = set()
+    for _, _, _, ref, _ in _gap_rows(root):
+        for token in re.split(r"[\s,/]+", ref):
+            if token:
+                cited.add(token.strip("`"))
+    ws = root / WORKSPACE_DIR
+    candidates = [ws / PLAN_NAME]
+    archive = ws / ARCHIVE_DIR
+    if archive.exists():
+        candidates += sorted(archive.glob("plan_*.md"))
+    for path in candidates:
+        if not path.exists():
+            continue
+        text = _read_text(path)
+        match = _VERDICT_RE.search(text)
+        verdict = (match.group(1).strip().strip("`").upper() if match else "")
+        if verdict != "FAIL":
+            continue
+        pid = _plan_id_of(text) or path.name
+        if pid in cited:
+            continue
+        if re.search(r"^\s*>?\s*Gaps\s*:\s*none\b", text,
+                     re.MULTILINE | re.IGNORECASE):
+            continue
+        uncovered.append(pid)
+    return uncovered
+
+
+def gaps_brief(root: Path, team: str | None) -> list[str]:
+    """At most 5 one-line open patterns for pre-flight reads. Rows tagged
+    `all` match every team filter; `--team all` (or none) matches everything."""
+    lines = []
+    query = (team or "all").upper()
+    for gid, gteam, pattern, _, status in _gap_rows(root):
+        if status not in _GAP_OPEN_STATUSES:
+            continue
+        if query != "ALL" and gteam not in (query, "ALL"):
+            continue
+        lines.append(f"{gid} [{gteam}] {pattern}")
+        if len(lines) >= 5:
+            break
+    return lines
 
 
 def ensure_gitignore(root: Path, *, dry_run: bool, quiet: bool, side: str = "green") -> bool:
@@ -601,6 +842,12 @@ def archive_completed_plan(root: Path, *, dry_run: bool, quiet: bool) -> bool:
         _log(f"[BLOCK] plan carries Verdict: FAIL; re-audit required before archive", quiet=quiet)
         return False
 
+    blockers = _blocking_defect_ids(root, _plan_id_of(text))
+    if blockers:
+        _log(f"[BLOCK] open linked defects: {', '.join(blockers)}; "
+             f"reconcile {LEDGER_NAME} before archive", quiet=quiet)
+        return False
+
     archive_name = f"plan_{_now_str()}.md"
     archive_path = root / WORKSPACE_DIR / ARCHIVE_DIR / archive_name
     if dry_run:
@@ -618,7 +865,7 @@ def archive_completed_plan(root: Path, *, dry_run: bool, quiet: bool) -> bool:
 PLAN_TEMPLATES: dict[str, str] = {
     "generic": """# [Feature / Fix Goal]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -631,11 +878,11 @@ PLAN_TEMPLATES: dict[str, str] = {
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes / Reason |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | [Task 1] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | |
-| 2 | [Task 2] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | |
-| 3 | Verification & Tests | `[PLANNED]` | Amber Team | • `path/to/tests` | ~10m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes / Reason |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | [Task 1] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | `python3 -m py_compile path/to/file` | |
+| 2 | [Task 2] | `[PLANNED]` | Amber Team | • `path/to/file` | ~10m | `python3 -m py_compile path/to/file` | |
+| 3 | Verification & Tests | `[PLANNED]` | Amber Team | • `path/to/tests` | ~10m | `pytest path/to/tests` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task — including verification/test tasks (anchored to their test files). File = repo-relative path (new files: full new path). Symbol = function/class/method; use `(new symbol)` for new symbols and `(new file)` for new files. Lines = approximate range (new files: `L1–Ln (new)`). Change = INSERT | REPLACE | DELETE | ADD FIELD -->
@@ -663,7 +910,7 @@ pytest
 """,
     "backend": """# [Backend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -676,12 +923,12 @@ pytest
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | Database / Schema Migration | `[PLANNED]` | Amber Team | • `apps/<app>/models.py`<br>• `apps/<app>/migrations/` | ~15m | |
-| 2 | Backend API Implementation | `[PLANNED]` | Amber Team | • `apps/<app>/views.py`<br>• `apps/<app>/serializers.py`<br>• `urls.py` | ~30m | |
-| 3 | Service / Business Logic | `[PLANNED]` | Amber Team | • `apps/<app>/services.py` | ~20m | |
-| 4 | Tests & Verification | `[PLANNED]` | Amber Team | • `tests/test_*.py` | ~15m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | Database / Schema Migration | `[PLANNED]` | Amber Team | • `apps/<app>/models.py`<br>• `apps/<app>/migrations/` | ~15m | `python manage.py migrate --check` | |
+| 2 | Backend API Implementation | `[PLANNED]` | Amber Team | • `apps/<app>/views.py`<br>• `apps/<app>/serializers.py`<br>• `urls.py` | ~30m | `pytest tests/test_views.py` | |
+| 3 | Service / Business Logic | `[PLANNED]` | Amber Team | • `apps/<app>/services.py` | ~20m | `pytest tests/test_services.py` | |
+| 4 | Tests & Verification | `[PLANNED]` | Amber Team | • `tests/test_*.py` | ~15m | `pytest tests/` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
@@ -715,7 +962,7 @@ python manage.py migrate --check
 """,
     "frontend": """# [Frontend Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -728,12 +975,12 @@ python manage.py migrate --check
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | Component / View Implementation | `[PLANNED]` | Amber Team | • `src/components/...`<br>• `src/views/...` | ~25m | |
-| 2 | State / API Integration | `[PLANNED]` | Amber Team | • `src/stores/...`<br>• `src/api/...` | ~20m | |
-| 3 | Styling & Responsiveness | `[PLANNED]` | Amber Team | • `src/styles/...` | ~15m | |
-| 4 | Tests & Lint | `[PLANNED]` | Amber Team | • `src/**/*.test.*` | ~15m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | Component / View Implementation | `[PLANNED]` | Amber Team | • `src/components/...`<br>• `src/views/...` | ~25m | `npm run build` | |
+| 2 | State / API Integration | `[PLANNED]` | Amber Team | • `src/stores/...`<br>• `src/api/...` | ~20m | `npm run test:unit` | |
+| 3 | Styling & Responsiveness | `[PLANNED]` | Amber Team | • `src/styles/...` | ~15m | `npm run build` | |
+| 4 | Tests & Lint | `[PLANNED]` | Amber Team | • `src/**/*.test.*` | ~15m | `npm run lint` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
@@ -766,7 +1013,7 @@ npm run build
 """,
     "mobile": """# [Mobile Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -784,7 +1031,7 @@ npm run build
 | 1 | Model / Repository Layer | `[PLANNED]` | Amber Team | • `lib/models/...`<br>• `lib/repositories/...` | ~20m | |
 | 2 | UI / Screen Implementation | `[PLANNED]` | Amber Team | • `lib/screens/...`<br>• `lib/widgets/...` | ~25m | |
 | 3 | Service / Native Integration | `[PLANNED]` | Amber Team | • `lib/services/...` | ~20m | |
-| 4 | Tests, Lint & Build | `[PLANNED]` | Amber Team | • `test/...` | ~15m | |
+| 4 | Tests, Lint & Build | `[PLANNED]` | Amber Team | • `test/...` | ~15m | `flutter build apk --release` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
@@ -818,7 +1065,7 @@ flutter build apk --release
 """,
     "devops": """# [Infrastructure / DevOps Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -831,12 +1078,12 @@ flutter build apk --release
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | Configuration Update | `[PLANNED]` | Amber Team | • `docker-compose.yml`<br>• `compose.yaml` | ~15m | |
-| 2 | Proxy / Network / Secrets | `[PLANNED]` | Amber Team | • `traefik/...`<br>• `.env.example` | ~20m | |
-| 3 | Deployment / CI Pipeline | `[PLANNED]` | Amber Team | • `.github/workflows/...` | ~15m | |
-| 4 | Smoke Tests & Verification | `[PLANNED]` | Amber Team | • `scripts/...` | ~15m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | Configuration Update | `[PLANNED]` | Amber Team | • `docker-compose.yml`<br>• `compose.yaml` | ~15m | `docker compose config` | |
+| 2 | Proxy / Network / Secrets | `[PLANNED]` | Amber Team | • `traefik/...`<br>• `.env.example` | ~20m | `curl -f http://localhost/health` | |
+| 3 | Deployment / CI Pipeline | `[PLANNED]` | Amber Team | • `.github/workflows/...` | ~15m | `docker compose ps` | |
+| 4 | Smoke Tests & Verification | `[PLANNED]` | Amber Team | • `scripts/...` | ~15m | `bash scripts/smoke.sh` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task — including verification/test tasks. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Change = INSERT | REPLACE | DELETE | ADD FIELD -->
@@ -1009,6 +1256,15 @@ def validate_anchors(plan_text: str) -> list[str]:
             violations.append(f"{change} anchor should not use '(new ...)' marker: {ln.strip()[:80]}")
         # INSERT may add code into an existing symbol OR create a new symbol/file; new markers are only required for the latter.
         # We do not hard-fail INSERT anchors without new markers because adding a code block to an existing function is valid.
+    for ln in plan_text.splitlines():
+        m = re.match(r"^\|\s*(\d+)\s*\|", ln)
+        if not m:
+            continue
+        bugs = _BUG_ID_RE.findall(ln)
+        if bugs and not _row_has_proof(ln):
+            violations.append(
+                f"Task {m.group(1)}: cites {bugs[0]} but anchors no test file "
+                f"(add a Verify cell or (manual-verify: reason))")
     return violations
 
 
@@ -1321,6 +1577,12 @@ def status_check(root: Path, *, json_output: bool, quiet: bool) -> dict:
         result["reaudit_ok"] = check_reaudit(plan_text)
         result["plan_changelog_exists"] = (workspace / PLAN_CHANGELOG_NAME).exists()
         result["plan_modified_since_snapshot"] = plan_modified_since_snapshot(root)
+        ledger_stale = check_ledger(plan_text, root)
+        result["ledger_ok"] = not ledger_stale
+        result["ledger_stale_rows"] = ledger_stale
+        gaps_uncovered = check_gaps(root)
+        result["gaps_ok"] = not gaps_uncovered
+        result["gaps_uncovered_plans"] = gaps_uncovered
     else:
         result["plan_status"] = None
         result["anchors_ok"] = None
@@ -1330,12 +1592,16 @@ def status_check(root: Path, *, json_output: bool, quiet: bool) -> dict:
         result["plan_header_warnings"] = []
         result["verdict"] = None
         result["reaudit_ok"] = None
+        result["ledger_ok"] = None
+        result["ledger_stale_rows"] = []
+        result["gaps_ok"] = not check_gaps(root)
+        result["gaps_uncovered_plans"] = check_gaps(root)
         result["plan_changelog_exists"] = (workspace / PLAN_CHANGELOG_NAME).exists()
         result["plan_modified_since_snapshot"] = None
 
     failures = [k for k, v in result.items()
                 if k in ("version_ok", "anchors_ok", "plan_version_ok",
-                         "plan_attribution_ok", "reaudit_ok") and v is False]
+                         "plan_attribution_ok", "reaudit_ok", "ledger_ok", "gaps_ok") and v is False]
     result["check_failures"] = failures
     if json_output:
         print(json.dumps(result, indent=2))
@@ -1446,6 +1712,33 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Log an authorized plan.md edit (e.g. \"green-team: revised Task 2 anchors\") "
              "to plan_changelog.md and re-snapshot the plan hash. Split on the first ':'.",
     )
+    parser.add_argument(
+        "--check-ledger",
+        metavar="PATH",
+        nargs="?",
+        default=False,
+        help="Check plan/ledger consistency (default: workspace plan.md); "
+             "exit 1 listing stale defect IDs.",
+    )
+    parser.add_argument(
+        "--check-gaps",
+        action="store_true",
+        help="Fail when a Verdict: FAIL plan (active or archived) has no gap "
+             "row (or no-process-gap note) citing its Plan-ID.",
+    )
+    parser.add_argument(
+        "--brief",
+        action="store_true",
+        help="With --check-gaps: print at most 5 one-line open gap patterns "
+             "for pre-flight reads instead of the full register.",
+    )
+    parser.add_argument(
+        "--team",
+        metavar="TEAM",
+        default=None,
+        help="With --brief: filter gap rows to this team (rows tagged all "
+             "always match).",
+    )
     return parser.parse_args(argv)
 
 
@@ -1495,6 +1788,45 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[FAIL] {args.check_reaudit}: ✅ COMPLETED with Verdict: FAIL — re-audit required.")
         return 0 if check_reaudit(text) else 1
 
+    if args.check_ledger is not False:
+        plan_src = Path(args.check_ledger) if args.check_ledger \
+            else root / WORKSPACE_DIR / PLAN_NAME
+        if not plan_src.exists():
+            print(f"[ERROR] plan file not found: {plan_src}")
+            return 1
+        stale = check_ledger(_read_text(plan_src), root)
+        if args.json:
+            print(json.dumps({"plan": str(plan_src), "ledger_ok": not stale,
+                              "ledger_stale_rows": stale}, indent=2))
+        elif stale:
+            print(f"[FAIL] {plan_src}: {len(stale)} stale ledger row(s): "
+                  f"{', '.join(stale)}")
+        else:
+            print(f"[OK] {plan_src}: plan and ledger agree.")
+        return 1 if stale else 0
+
+    if args.brief or args.team:
+        if not args.check_gaps:
+            print("[ERROR] --brief/--team need --check-gaps")
+            return 1
+    if args.check_gaps:
+        uncovered = check_gaps(root)
+        if args.json:
+            print(json.dumps({"gaps_ok": not uncovered,
+                              "uncovered_fail_plans": uncovered,
+                              "brief": gaps_brief(root, args.team)
+                              if args.brief else []}, indent=2))
+        else:
+            if args.brief:
+                for line in gaps_brief(root, args.team):
+                    print(line)
+            if uncovered:
+                print(f"[FAIL] {len(uncovered)} FAIL plan(s) without gap row: "
+                      f"{', '.join(uncovered)}")
+            elif not args.brief:
+                print("[OK] every FAIL verdict has gap coverage.")
+        return 1 if uncovered else 0
+
     if args.log_edit:
         plan_path = root / WORKSPACE_DIR / PLAN_NAME
         if not plan_path.exists():
@@ -1535,6 +1867,7 @@ def main(argv: list[str] | None = None) -> int:
     if side == "green":
         ensure_dirs(root, dry_run=args.dry_run, quiet=args.quiet)
         ensure_ledger(root, dry_run=args.dry_run, quiet=args.quiet)
+        ensure_register(root, dry_run=args.dry_run, quiet=args.quiet)
         ensure_plan_changelog(root, dry_run=args.dry_run, quiet=args.quiet)
         generate_readme(root, force=args.force, dry_run=args.dry_run, quiet=args.quiet)
     else:

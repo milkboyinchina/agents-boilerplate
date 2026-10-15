@@ -1,6 +1,6 @@
 # [Mobile Feature / Fix]
 > **Lifecycle Status**: `📋 PLANNED`
-> **Protocol Standard**: Traffic-Light Protocol v1.6.0
+> **Protocol Standard**: Traffic-Light Protocol v1.6.1
 > **Planner (Green Team)**: <model id> (<app>) (Timestamp)
 > **Reviewer A (Green Team)**: <model id> (<app>)
 > **Verdict**: —
@@ -13,12 +13,12 @@
 
 ## 2. Execution Sequence
 
-| # | Task | Status | Who | Affected / Edited Files | Effort | Notes |
-|:--|:---|:---:|:---:|:---|:---:|:---|
-| 1 | Model / Repository Layer | `[PLANNED]` | Amber Team | • `lib/models/...`<br>• `lib/repositories/...` | ~20m | |
-| 2 | UI / Screen Implementation | `[PLANNED]` | Amber Team | • `lib/screens/...`<br>• `lib/widgets/...` | ~25m | |
-| 3 | Service / Native Integration | `[PLANNED]` | Amber Team | • `lib/services/...` | ~20m | |
-| 4 | Tests, Lint & Build | `[PLANNED]` | Amber Team | • `test/...` | ~15m | |
+| # | Task | Status | Who | Affected / Edited Files | Effort | Verify | Notes |
+|:--|:---|:---:|:---:|:---|:---:|:---:|:---|
+| 1 | Model / Repository Layer | `[PLANNED]` | Amber Team | • `lib/models/...`<br>• `lib/repositories/...` | ~20m | `flutter test test/user_repo_test.dart` | |
+| 2 | UI / Screen Implementation | `[PLANNED]` | Amber Team | • `lib/screens/...`<br>• `lib/widgets/...` | ~25m | `flutter analyze` | |
+| 3 | Service / Native Integration | `[PLANNED]` | Amber Team | • `lib/services/...` | ~20m | `flutter test` | |
+| 4 | Tests, Lint & Build | `[PLANNED]` | Amber Team | • `test/...` | ~15m | `flutter build apk --release` | |
 
 ### 📐 Surgical Anchors
 <!-- Mandatory per task. File = repo-relative path. Symbol = function/class/method; use (new symbol) for new symbols and (new file) for new files. Lines = approximate range. Change = INSERT | REPLACE | DELETE | ADD FIELD -->

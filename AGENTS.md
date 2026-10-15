@@ -30,7 +30,7 @@ Agent directives for this boilerplate collection repo.
 6. **New protocols**: follow `NEW_PROTOCOL_CHECKLIST.md` before first commit.
 7. **Custom command naming**: team-scoped commands use `<verb>-<team>` with a short alias (`plan-greenteam`/`plan-green`, `exec-amber`, `send-red`); protocol-wide commands use `<verb>-<protocol>` (`verify-green-amber-red-team`, no alias). Document both forms in the canonical alias table and cover both in verification greps.
 
-<!-- protocol-block:green-amber-red v1.6.0 -->
+<!-- protocol-block:green-amber-red v1.6.1 -->
 ### 🚦 Traffic-Light Team Collaboration Protocols
 
 1. **Single Source of Truth**: All active implementation plans MUST live in `.protocol/green_amber_red_workspace/plan.md`. Every plan carries a `Plan-ID: <slug>-YYYYMMDD-HHMM` header (filename-derived, never reused) — cited in packets, defect rows, and stash listings so agent and user track the same plan. Repo-local only — NEVER `$HOME`, `~/.opencode/plan`, `/tmp`, or any path outside `<repo-root>/.protocol/`. CWD at execution time IS the repo root; resolve all plan/packet paths relative to it. `defects.md` is status-authoritative; CHANGELOG entries are derived summaries citing the ledger row.
@@ -41,7 +41,7 @@ Agent directives for this boilerplate collection repo.
    - `plan-resume-greenteam <plan-id>` (`resume-green`): List `stash/` when no ID is given; restore the chosen plan to `plan.md` intact (a different active unfinished plan stashes first).
    - `review-greenteam` (`review-green`): Any agent/model playing planner QA-checks the plan (APPROVE → execute, REVISE → amend + re-review). Machine anchor validation (`--validate-plan`) must pass before APPROVE.
    - `execute-amberteam` (`exec-amber`): Amber Team inspects `.protocol/green_amber_red_workspace/plan.md`, summarizes it, and asks the user: *"Should the agent proceed with executing the plan and its tasks?"*
-   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion. Every verdict is emitted as the 4-line stub (`Verdict` / `Defects` / `Gaps` / `Next`).
+   - `review-amberteam` (`review-amber`): Green Team audits Amber Team's git diff and automated tests before clearing completion. Every verdict is emitted as the 4-line stub (`Verdict` / `Defects` / `Gaps` / `Next`). FAIL ⇒ gaps.md row (or Gaps: none).
    - `send-redteam` (`send-red`): Green Team builds a timestamped packet in `.protocol/redteam/inbox`, delivers it if the red workspace is reachable, else asks the user to carry it.
    - `review-redteam` (`review-red`): Green Team reads the defect report, records verdict PASS (stays `✅ COMPLETED`) or FAIL (reopen, back to `⏳ IN_PROGRESS`, Amber fixes, re-audit), then archives the packet.
    - `verify-green-amber-red-team`: Green Team audits configs, packets, versions, and plan anchors, then asks whether to realign.

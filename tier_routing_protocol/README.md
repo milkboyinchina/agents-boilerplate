@@ -129,7 +129,7 @@ Routing can be switched off per workspace or per tool — e.g. temporarily hand-
 
 ## 🔗 Relationship to Other Boilerplates
 
-* `.protocol/green_amber_red_workspace`: Tier column in `plan.md` task table; Amber resolves pre-execution.
+* `.agent/protocol/traffic_light_workspace`: Tier column in `plan.md` task table; Amber resolves pre-execution.
 * `handoff_protocol`: record tier + resolved ID + active pin for resume recovery.
 * `question_protocol`: refresh approvals + no-models-file branches are `Q1/Q1-a` turns.
 

@@ -34,12 +34,12 @@ cp -r question_protocol /path/to/your-project/
 
 ```bash
 # Compile all CLIs
-python3 -m py_compile green_amber_red_team_protocol/init_teams.py \
+python3 -m py_compile traffic_light_protocol/init_teams.py \
   handoff_protocol/handoff.py question_protocol/init_questions.py \
   tier_routing_protocol/resolve_model.py
 
 # Status + validators (all must be green)
-python3 green_amber_red_team_protocol/init_teams.py --check
+python3 traffic_light_protocol/init_teams.py --check
 python3 question_protocol/init_questions.py --validate question_protocol/examples/good_example.md
 python3 tier_routing_protocol/resolve_model.py --validate
 python3 tier_routing_protocol/resolve_model.py --check

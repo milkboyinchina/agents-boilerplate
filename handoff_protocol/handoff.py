@@ -24,18 +24,18 @@ import tarfile
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.2.0"
+__version__ = "2.0.0"
 
 # Stable key for versions.json + backup bundles.
 PROTOCOL_KEY = "handoff"
 
-RUNTIME_ROOT = ".protocol"  # all runtime state lives here (single .gitignore line)
+RUNTIME_ROOT = ".agent/protocol"  # all runtime state lives here (single .gitignore line)
 WORKSPACE_LEAF = "handoff_workspace"  # pre-consolidation name: legacy detect + migrate
 WORKSPACE_DIR = f"{RUNTIME_ROOT}/{WORKSPACE_LEAF}"
 ARCHIVE_DIR = "archive"
 TEMPLATE_NAME = "handoff_template.md"
 GITIGNORE_LINE = f"{RUNTIME_ROOT}/"
-STALE_GITIGNORE_LINES = (f"{WORKSPACE_LEAF}/",)
+STALE_GITIGNORE_LINES = (f"{WORKSPACE_LEAF}/", ".protocol/")
 # Pre-split runtime name. Frozen intentionally: detected (with mv hint), never created.
 # NOTE: repo-wide renames must EXCLUDE this line.
 LEGACY_WORKSPACE_DIR = "handoff_protocol"
@@ -49,7 +49,7 @@ AGENT_DIRECTIVE_FILES = [
 
 # Version marker wrapper: upgrades REPLACE same-key stale blocks instead of
 # accumulating them. Manual pastes (unmarked core) are recognized and left alone.
-_DIRECTIVE_CORE = """### 🔄 Session Handoff Protocol (`.protocol/handoff_workspace/`)
+_DIRECTIVE_CORE = """### 🔄 Session Handoff Protocol (`.agent/protocol/handoff_workspace/`)
 
 Manual triggers only: `/handoff-start` captures state (`handoff.py start`), `/handoff-resume` continues it (`handoff.py resume`), `done` archives. All files stay project-local and gitignored.
 """
@@ -280,8 +280,34 @@ def ensure_gitignore(root: Path, *, dry_run: bool, quiet: bool) -> bool:
 
 
 def migrate_legacy_runtime(root: Path, *, dry_run: bool, quiet: bool) -> None:
-    """One-way move of the pre-consolidation workspace into .protocol/.
-    Whole-dir mv (contents preserved); both-sides-present = WARN, manual merge."""
+    """One-way move of pre-consolidation runtime into .agent/protocol/.
+    1. If legacy .protocol/ exists and not .agent/protocol/: move .protocol -> .agent/protocol.
+    2. If both exist: merge missing items from .protocol/ to .agent/protocol/.
+    3. Legacy root WORKSPACE_LEAF: move to WORKSPACE_DIR.
+    """
+    legacy_root = root / ".protocol"
+    new_root = root / RUNTIME_ROOT
+    if legacy_root.exists() and not new_root.exists():
+        if dry_run:
+            _log(f"[DRY-RUN] Would migrate {legacy_root} -> {new_root}", quiet=quiet)
+        else:
+            new_root.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(legacy_root), str(new_root))
+            _log(f"[MIGRATE] {legacy_root} -> {new_root} (runtime root migrated)", quiet=quiet)
+    elif legacy_root.exists() and new_root.exists():
+        for item in sorted(legacy_root.iterdir()):
+            target = new_root / item.name
+            if not target.exists():
+                if dry_run:
+                    _log(f"[DRY-RUN] Would migrate {item} -> {target}", quiet=quiet)
+                else:
+                    shutil.move(str(item), str(target))
+                    _log(f"[MIGRATE] {item} -> {target}", quiet=quiet)
+            else:
+                print(f"[WARN] both {item} and {target} exist — merge manually.", file=sys.stderr)
+        if not dry_run and legacy_root.exists() and not any(legacy_root.iterdir()):
+            legacy_root.rmdir()
+
     legacy = root / WORKSPACE_LEAF
     new = root / WORKSPACE_DIR
     if legacy.exists() and not new.exists():
@@ -336,9 +362,18 @@ def detect_git_status(root: Path) -> str:
 
 
 def detect_plan_status(root: Path) -> str:
-    plan = root / ".protocol" / "green_amber_red_workspace" / "plan.md"
-    if not plan.exists():
-        return "No .protocol/green_amber_red_workspace/plan.md detected."
+    plan = None
+    for ws_leaf in ("traffic_light_workspace", "green_amber_red_workspace"):
+        p = root / RUNTIME_ROOT / ws_leaf / "plan.md"
+        if p.exists():
+            plan = p
+            break
+        p_legacy = root / ".protocol" / ws_leaf / "plan.md"
+        if p_legacy.exists():
+            plan = p_legacy
+            break
+    if not plan or not plan.exists():
+        return f"No {RUNTIME_ROOT}/traffic_light_workspace/plan.md detected."
     text = _read_text(plan)
     status_match = re.search(r"\*\*Lifecycle Status\*\*:\s*([^\n]+)", text)
     active_match = re.search(r"\*\*Active Task\*\*:\s*([^\n]+)", text)

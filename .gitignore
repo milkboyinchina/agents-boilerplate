@@ -22,10 +22,4 @@ Thumbs.db
 
 # Agent workspace directories created by init_teams.py in test runs
 
-# Question protocol runtime state (conversation counter, open questions)
-question_workspace/state.json
-
-# Tier routing runtime state (weekly heartbeat + task pins)
-tier_routing_workspace/heartbeat.json
-tier_routing_workspace/routing_state.json
-.protocol/
+.agent/protocol/

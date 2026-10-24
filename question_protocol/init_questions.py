@@ -25,17 +25,17 @@ import sys
 import tarfile
 from pathlib import Path
 
-__version__ = "1.2.0"
+__version__ = "2.0.0"
 
 # Stable key for versions.json + backup bundles.
 PROTOCOL_KEY = "question"
 
 PROTOCOL_DIR = "question_protocol"
-RUNTIME_ROOT = ".protocol"  # all runtime state lives here (single .gitignore line)
+RUNTIME_ROOT = ".agent/protocol"  # all runtime state lives here (single .gitignore line)
 WORKSPACE_LEAF = "question_workspace"  # pre-consolidation name: legacy detect + migrate
 WORKSPACE_DIR = f"{RUNTIME_ROOT}/{WORKSPACE_LEAF}"
 STATE_NAME = "state.json"
-STALE_GITIGNORE_LINES = (f"{WORKSPACE_LEAF}/{STATE_NAME}",)
+STALE_GITIGNORE_LINES = (f"{WORKSPACE_LEAF}/{STATE_NAME}", f"{WORKSPACE_LEAF}/", ".protocol/")
 REBASELINE_THRESHOLD = 99
 # Pre-split state location. Frozen intentionally: detected (with mv hint), never written.
 # NOTE: repo-wide renames must EXCLUDE this line.
@@ -58,7 +58,7 @@ _DIRECTIVE_CORE = """### ❓ Concise Question Protocol (`question_protocol/`)
 4. **Delta asks**: new questions full-text once; carried opens collapse to one line (`Q2. … → shown, SHOW Q2 for full text`). Max 4 open. Late answers by original number MUST resolve.
 5. **Importance flags**: `Qn!` = must-answer (persists through skip + compaction); plain `Qn` = answer-or-let-die (auto-parks if skipped, still answerable by number). User controls: `Qn! : keep asking`, `Qn: drop` kills it.
 6. **Long sessions**: at >99 closed questions, PROPOSE `Archive Q1-Q99 and re-baseline to Q1?` — only on approval (archived refs `E1-Q5`).
-7. **Compaction**: persist `.protocol/question_workspace/state.json`; on resume `next_id = max(state, transcript max + 1)`, announce recovery and re-list `!` opens in full (plain opens IDs-only).
+7. **Compaction**: persist `.agent/protocol/question_workspace/state.json`; on resume `next_id = max(state, transcript max + 1)`, announce recovery and re-list `!` opens in full (plain opens IDs-only).
 """
 
 DIRECTIVE_BLOCK = (f"\n<!-- protocol-block:{PROTOCOL_KEY} v{__version__} -->\n"
@@ -248,8 +248,34 @@ def ensure_gitignore(root: Path, *, dry_run: bool, quiet: bool) -> bool:
 
 
 def migrate_legacy_runtime(root: Path, *, dry_run: bool, quiet: bool) -> None:
-    """One-way move of the pre-consolidation workspace into .protocol/.
-    Whole-dir mv (contents preserved); both-sides-present = WARN, manual merge."""
+    """One-way move of pre-consolidation runtime into .agent/protocol/.
+    1. If legacy .protocol/ exists and not .agent/protocol/: move .protocol -> .agent/protocol.
+    2. If both exist: merge missing items from .protocol/ to .agent/protocol/.
+    3. Legacy root WORKSPACE_LEAF: move to WORKSPACE_DIR.
+    """
+    legacy_root = root / ".protocol"
+    new_root = root / RUNTIME_ROOT
+    if legacy_root.exists() and not new_root.exists():
+        if dry_run:
+            _log(f"[DRY-RUN] Would migrate {legacy_root} -> {new_root}", quiet=quiet)
+        else:
+            new_root.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(legacy_root), str(new_root))
+            _log(f"[MIGRATE] {legacy_root} -> {new_root} (runtime root migrated)", quiet=quiet)
+    elif legacy_root.exists() and new_root.exists():
+        for item in sorted(legacy_root.iterdir()):
+            target = new_root / item.name
+            if not target.exists():
+                if dry_run:
+                    _log(f"[DRY-RUN] Would migrate {item} -> {target}", quiet=quiet)
+                else:
+                    shutil.move(str(item), str(target))
+                    _log(f"[MIGRATE] {item} -> {target}", quiet=quiet)
+            else:
+                print(f"[WARN] both {item} and {target} exist — merge manually.", file=sys.stderr)
+        if not dry_run and legacy_root.exists() and not any(legacy_root.iterdir()):
+            legacy_root.rmdir()
+
     legacy = root / WORKSPACE_LEAF
     new = root / WORKSPACE_DIR
     if legacy.exists() and not new.exists():

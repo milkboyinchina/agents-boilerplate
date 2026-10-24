@@ -6,7 +6,7 @@ Follow this checklist when adding a boilerplate to this collection. It encodes t
 
 ## 1. Naming
 
-- [ ] Folder name: spaces become `_`, always append `_protocol` (e.g. `tier_routing_protocol/`).
+- [ ] Folder name: spaces become `_`, always append `_protocol` (e.g. `tier_routing_protocol/`, `traffic_light_protocol/`).
 - [ ] Never kebab-case, never a bare name without the `_protocol` suffix.
 - [ ] Runtime state dir (if any) unmistakably distinct from the source folder — never one letter apart.
 - [ ] CLI entry point lives at `<folder>/<verb>_<noun>.py` (e.g. `resolve_model.py`).
@@ -28,7 +28,7 @@ Follow this checklist when adding a boilerplate to this collection. It encodes t
 
 ## 4. Runtime hygiene
 
-- [ ] Runtime lives under `.protocol/` (single gitignore line, ensured + stale-pruned at init, idempotent); source stays committed.
+- [ ] Runtime lives under `.agent/protocol/` (single gitignore line, ensured + stale-pruned at init, idempotent); source stays committed.
 - [ ] Exchange/packet contents (diffs, binaries, reports) are gitignored per-directory-contents (`<dir>/*`), never whole-folder when the folder also holds tracked templates/config.
 - [ ] `--check` reports gitignore status; cron/scheduler presence where applicable.
 - [ ] No raw secrets, no model IDs, no machine-specific paths in committed files.
@@ -36,7 +36,7 @@ Follow this checklist when adding a boilerplate to this collection. It encodes t
 ## 5. Docs & log
 
 - [ ] Root `README.md`: table row + `##` section with usage block.
-- [ ] `CHANGELOG.md`: new reverse-chronological entry (scope, affected files, verification results). Never rewrite history.
+- [ ] `CHANGELOG.md`: new reverse-chronological entry (scope, affected files, verification results). Never rewrite history. Every entry MUST conclude with the MilkTechERP `#### 📍 Horizon & Next Actionable Tasks` section detailing 1. Immediate Next Step, 2. Unfinished Work, and 3. Open Defects.
 - [ ] `AGENTS.md`: inject the protocol directive block if agents should follow it here.
 
 ## 6. Verification before first commit

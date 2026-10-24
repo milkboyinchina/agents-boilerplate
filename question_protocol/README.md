@@ -122,7 +122,7 @@ python3 question_protocol/init_questions.py --validate <file>
 
 ## 🔗 Relationship to Other Boilerplates
 
-* `.protocol/green_amber_red_workspace`: `execute-amberteam` confirmations MUST use `Q1-a) Yes / Q1-b) No`.
+* `.agent/protocol/traffic_light_workspace`: `execute-amberteam` confirmations MUST use `Q1-a) Yes / Q1-b) No`.
 * `handoff_protocol`: include Open Questions (`Qn` + status) in handoff files for resume recovery.
 
 ---

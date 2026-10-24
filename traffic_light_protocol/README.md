@@ -26,19 +26,19 @@ Its biggest advantage is making the workspace **agent- and tool-agnostic**: `pla
 ```bash
 # Place the collection per root README Quick Start, then run from workspace root.
 # Green+amber side:
-python3 agents-boilerplate/green_amber_red_team_protocol/init_teams.py
+python3 agents-boilerplate/traffic_light_protocol/init_teams.py
 
 # Optional: seed an initial plan
-python3 agents-boilerplate/green_amber_red_team_protocol/init_teams.py --init-plan "Add user authentication" --template backend
+python3 agents-boilerplate/traffic_light_protocol/init_teams.py --init-plan "Add user authentication" --template backend
 
 # Red side: place the collection in the red workspace, then init there
-python3 agents-boilerplate/green_amber_red_team_protocol/init_teams.py --side red
+python3 agents-boilerplate/traffic_light_protocol/init_teams.py --side red
 ```
-Standalone fallback (project can't carry the collection): copy this folder to root (`cp -r agents-boilerplate/green_amber_red_team_protocol ./`) and run the same commands without the `agents-boilerplate/` prefix.
+Standalone fallback (project can't carry the collection): copy this folder to root (`cp -r agents-boilerplate/traffic_light_protocol ./`) and run the same commands without the `agents-boilerplate/` prefix.
 
 Or tell any AI assistant:
 
-> *"Read `green_amber_red_team_protocol/INITIALIZE_GREEN_AMBER_RED_TEAMS.md` and set up the Traffic-Light team protocol."*
+> *"Read `traffic_light_protocol/TRAFFIC_LIGHT_PROTOCOL.md` and set up the Traffic-Light team protocol."*
 
 ---
 
@@ -128,16 +128,25 @@ Both sides carry this layout (created by `init_teams.py --side green|red`):
 
 ---
 
+## 💰 Cost & Model Tier Guidance (advisory)
+
+- `execute-amberteam` is the biggest token sink → run on the lowest adequate model (strong anchors make free/low-cost models reliable).
+- `plan-greenteam` + `review-greenteam` re-read ~90% of the same files; a missed touchpoint makes the paid reviewer pay for *review + full rewrite* (~1.3×). Record a pre-flight in task Notes (load applicable skill if present → grep consumers of removed/renamed keys → `--validate-plan` exit 0) or expect a soft warning at review.
+- T3 architectural/multi-consumer plans: strong model plans once, skip `review-greenteam`. Routine T2 features: free planner + 1-turn APPROVE review.
+- Full table + anti-pattern (Workflow A) in `TRAFFIC_LIGHT_PROTOCOL.md`.
+
+---
+
 ## 🛠️ CLI Reference
 
 ```bash
-python3 green_amber_red_team_protocol/init_teams.py [OPTIONS]
+python3 traffic_light_protocol/init_teams.py [OPTIONS]
 ```
 
 | Option | Description |
 |:---|:---|
 | `--dry-run` | Print what would be created without writing to disk. |
-| `--force` | Overwrite existing `.protocol/green_amber_red_workspace/README.md`. |
+| `--force` | Overwrite existing `.agent/protocol/traffic_light_workspace/README.md`. |
 | `--check` | Report whether the workspace is already initialized (incl. `anchors_ok` when a plan exists). |
 | `--json` | Output `--check` results as JSON. |
 | `--validate-plan <path>` | Validate Surgical Anchors in a plan file (exit 0 valid, 1 violations). |

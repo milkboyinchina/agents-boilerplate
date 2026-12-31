@@ -14,7 +14,7 @@ git clone https://github.com/milkboyinchina/agents-boilerplate.git
 cd agents-boilerplate
 
 # 2. Copy only what you need into your project
-cp -r agent_coms_protocol /path/to/your-project/
+cp -r agent_coms_protocol code_map_protocol /path/to/your-project/
 ```
 
 **What's safe to change in your fork:**
@@ -25,7 +25,7 @@ cp -r agent_coms_protocol /path/to/your-project/
 
 **What must stay structurally intact:**
 
-* The **source vs runtime split**: source is the tracked `agent_coms_protocol/` folder; runtime is `.agents/coms/` + `.agents/plans/` with its gitignore lines ensured by `init_coms.py`. Renaming one side without the other breaks installs.
+* The **source vs runtime split**: source is the tracked `agent_coms_protocol/` and `code_map_protocol/` folders; runtime is `.agents/coms/` + `.agents/plans/` (gitignore lines ensured by `init_coms.py`) and `.agents/code-map/` (stamp ensured by `init_code_map.py`). Renaming one side without the other breaks installs.
 * Message filename/frontmatter schema and exit-code contracts — the validator parses them.
 
 ---
@@ -40,6 +40,13 @@ python3 -m py_compile agent_coms_protocol/init_coms.py
 python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/good
 for d in agent_coms_protocol/examples/bad/*/; do
   python3 agent_coms_protocol/init_coms.py --validate "$d" && echo "EXPECTED FAIL: $d" || true
+done
+
+# Code Map CLI
+python3 -m py_compile code_map_protocol/init_code_map.py
+python3 code_map_protocol/init_code_map.py --validate code_map_protocol/examples/good
+for d in code_map_protocol/examples/bad/*/; do
+  python3 code_map_protocol/init_code_map.py --validate "$d" && echo "EXPECTED FAIL: $d" || true
 done
 
 # Bootstrap idempotency (second run must print [SKIP]/[OK], never duplicate)
@@ -92,6 +99,7 @@ Runtime state is per-machine and gitignored by `init_coms.py`:
 * `.agents/coms/locks/` — resource leases
 * `.agents/coms/broadcasts/` — workspace-wide notices
 * `.agents/coms/versions.json` — installed version stamp
+* `.agents/code-map/versions.json` — installed version stamp (authored `CODEBASE_MAP.md` and `PROGRESS.md` are committable per workspace policy)
 * `__pycache__/`, `*.pyc`
 
 Reviewable history (plans in `.agents/plans/`, archived workflows in docs, evidence under `results/`) **is** committed when the workspace wants an audit trail — check the project's `.gitignore` policy.

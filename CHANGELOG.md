@@ -5,6 +5,27 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 > 📍 **Horizon Standard**: Every entry MUST conclude with the MilkTechERP `#### 📍 Horizon & Next Actionable Tasks` section detailing 1. Immediate Next Step, 2. Unfinished Work, and 3. Open Defects.
 
+## 📝 [2026-12-31] Code Map Protocol v1.0.0 — Durable Cartography + Progress Ledger (renamed from `architect_protocol/`)
+- **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Plan-ID**: `code-map-protocol-2026-12-31`
+- **Scope / Components**:
+  - Added `code_map_protocol/`: `README.md` (with mandatory `## 💡 Why use this?` table + quick start/layout/CLI/lifecycle/relations), `CODE_MAP_PROTOCOL.md` (v1.0.0: provenance header, 14 required map sections, anchoring/evidence rules, `PROGRESS.md` ledger, reverse-map + greenfield modes, freshness/maintenance, integration, guardrails, verification checklist), `SKILL.md`, `init_code_map.py` (zero-dep CLI: init, `--dry-run`, `--check [--json]`, `--validate`, `--force`, `--yes`, `--quiet`, `--backup`/`--restore`/`--uninstall [--skip-backup]`, directive injection, gitignore stamp), `templates/{CODEBASE_MAP.md,PROGRESS.md}`, `examples/good/` + 8 `examples/bad/*` fixtures (missing-metadata, missing-section, bad-date, bad-baseline, secret-key, invalid-ledger-state, malformed-ledger, missing-evidence).
+  - Runtime `.agents/code-map/`: `PROTOCOL.md`, `templates/`, authored `CODEBASE_MAP.md` + `PROGRESS.md`, gitignored `versions.json`; directive block key `code-map` (`<!-- protocol-block:code-map v1.0.0 -->`). Map format generalized from the production `linuxapp/vnc-repeater/.agents/code-map/CODEBASE_MAP.md` reference model (14 sections, baseline-commit provenance, measured counts, snapshot/update rule) with no workspace-specific content.
+  - Renamed proposal `proposals/architect-protocol-proposal.md` → `proposals/code-map-protocol-proposal.md` (marked IMPLEMENTED with actual files/runtime); updated cross-references in `proposals/decision-protocol-proposal.md` and `proposals/onboarding-protocol-proposal.md`.
+  - Updated root docs: `README.md` (active protocols, quick start, upgrade/uninstall mention, boilerplates table + benefit bullet, token-cost row, `## 🧭 Code Map Protocol` section, roadmap now six remaining protocols), `AGENTS.md` (code-map directive block + authoring rules), `TODO.md` (code_map done/renamed), `NEW_PROTOCOL_CHECKLIST.md` (`.agents/code-map/` runtime), `CONTRIBUTING.md` (copy/verify/not-commit), `COMPARISON.md` (Code Map before/after), `.gitignore` (`.agents/code-map/versions.json`).
+- **Quality & Verification Results**:
+  - `python3 -m py_compile code_map_protocol/init_code_map.py` clean; `--help`/`--version`/`--dry-run` behave.
+  - `--validate code_map_protocol/examples/good` exit 0; all 8 `examples/bad/*` fixtures exit 1 with line-numbered errors.
+  - Read-only reference check: `--validate /home/milkboy/Documents/linuxapp/vnc-repeater/.agents/code-map` exits 0 (existing map validated as-is, ledger absent tolerated; workspace untouched).
+  - Temp-workspace lifecycle (`/tmp/opencode/code-map-test`) passed: init → idempotent re-run (`[OK]`/`[SKIP]`) → `--check --json` all true → validate → `--backup` → `--uninstall` (second run no-op; runtime/directive/gitignore removed) → `--restore` (8 restored, validate + check pass).
+  - Repo-wide stale-name grep clean for active docs (archive/CHANGELOG history excluded; untracked RFC left untouched).
+
+#### 📍 Horizon & Next Actionable Tasks
+1. **Immediate Next Step**: Adopt `code_map_protocol/` in workspaces (vnc-repeater's map is current on format but its baseline is ~38 commits behind — refresh when convenient), or start the next planned protocol in `TODO.md` (`agent_builder_protocol/`).
+2. **Unfinished Work**: Remaining planned protocols in `TODO.md` (agent_builder, prompt_cache, memory, decision, release, onboarding) and optional pre-v1.2 coms migration in workspaces.
+3. **Open Defects**: None.
+
 ## 📝 [2026-12-31] Agent Coms Protocol — Workspace Artifact Mapping + Closed-Thread Validator Fix
 - **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

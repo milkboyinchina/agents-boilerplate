@@ -6,7 +6,7 @@ This is a collection of reusable, model-agnostic agent tooling and boilerplates 
 
 Each folder is self-contained — your agent can copy any of them into a project and implement it there. New here? Skim [`COMPARISON.md`](./COMPARISON.md) first: before/after transcripts per protocol, so you can see what changes before installing anything.
 
-The previously shipped protocols (Traffic-Light teams, Handoff, Question, Tier Routing) are retired and archived under [`archive/`](./archive/) — see [`CHANGELOG.md`](./CHANGELOG.md) for their history. The active protocol is [`agent_coms_protocol/`](./agent_coms_protocol/): the oldesk-proven inter-agent coordination + planning system (`.agents/coms/` + `.agents/plans/`).
+The previously shipped protocols (Traffic-Light teams, Handoff, Question, Tier Routing) are retired and archived under [`archive/`](./archive/) — see [`CHANGELOG.md`](./CHANGELOG.md) for their history. The active protocols are [`agent_coms_protocol/`](./agent_coms_protocol/) (the oldesk-proven inter-agent coordination + planning system: `.agents/coms/` + `.agents/plans/`) and [`code_map_protocol/`](./code_map_protocol/) (durable codebase cartography + per-area progress ledger: `.agents/code-map/`).
 
 ---
 
@@ -31,6 +31,11 @@ agents-boilerplate/
 python3 agents-boilerplate/agent_coms_protocol/init_coms.py
 python3 agents-boilerplate/agent_coms_protocol/init_coms.py --check --json
 python3 agents-boilerplate/agent_coms_protocol/init_coms.py --validate .agents/coms
+
+# 5. Optional: code map (durable map + progress ledger)
+python3 agents-boilerplate/code_map_protocol/init_code_map.py
+python3 agents-boilerplate/code_map_protocol/init_code_map.py --check --json
+python3 agents-boilerplate/code_map_protocol/init_code_map.py --validate .agents/code-map
 ```
 
 Standalone fallback (project can't carry the collection): copy the protocol folder to root instead — `cp -r agents-boilerplate/agent_coms_protocol ./` — then run `python3 agent_coms_protocol/init_coms.py` with root-level paths.
@@ -53,7 +58,7 @@ git -C agents-boilerplate pull   # or: cp -r /fresh/agents-boilerplate ./agents-
 python3 agents-boilerplate/agent_coms_protocol/init_coms.py
 ```
 
-What survives: plans, threads, locks, archived evidence, and `AGENTS.md` blocks (re-runs print `[SKIP]`/`[OK]`, never duplicate or overwrite — except `--force`, which you asked for). Stale directive blocks from older versions are auto-replaced in place. What changes: CLI behavior, copied spec/templates, and directive wording pick up the new version when `--force` refreshes them.
+What survives: plans, threads, locks, archived evidence, and `AGENTS.md` blocks (re-runs print `[SKIP]`/`[OK]`, never duplicate or overwrite — except `--force`, which you asked for). Stale directive blocks from older versions are auto-replaced in place. What changes: CLI behavior, copied spec/templates, and directive wording pick up the new version when `--force` refreshes them. The same lifecycle flags exist for `code_map_protocol/init_code_map.py` (backups use `protocol-backup-code-map-<ts>.tar.gz`).
 
 ### Uninstall (leaving? read this)
 
@@ -76,10 +81,12 @@ Re-running `--uninstall` is a no-op.
 | Folder | Purpose |
 |---|---|
 | [`agent_coms_protocol/`](./agent_coms_protocol/) | Inter-agent coordination + planning: `.agents/coms/` threads, immutable messages, locks, subagent streams, `.agents/plans/` |
+| [`code_map_protocol/`](./code_map_protocol/) | Durable codebase cartography: `.agents/code-map/` 14-section `CODEBASE_MAP.md` snapshot + `PROGRESS.md` ledger (`mapped → planned → implemented → verified`) |
 
 What changes for you (your mileage may vary — heuristics, not invoices):
 
 - `agent_coms_protocol/` — **Cross-session work stops being guesswork: plans live in one place, every handoff names one baton-holder, stale work blocks instead of silently running.**
+- `code_map_protocol/` — **Agents stop re-discovering the same repo every mission: one anchored map answers "what is this, where is it, where do I change it?" and one ledger says how far each area got.**
 
 Retired protocols (kept for reference only, no longer installed): [`archive/handoff_protocol/`](./archive/handoff_protocol/), [`archive/question_protocol/`](./archive/question_protocol/), [`archive/tier_routing_protocol/`](./archive/tier_routing_protocol/), [`archive/traffic_light_protocol/`](./archive/traffic_light_protocol/). See [`COMPARISON.md`](./COMPARISON.md) for before/after transcripts.
 
@@ -90,6 +97,7 @@ Methodology: ~4 chars/token heuristic for a "typical mission" baseline; actuals 
 | Protocol | Without (est.) | With (est.) | Saving | Pros / cons |
 |:---|:---|:---|:---|:---|
 | Agent Coms | ~400–600 per cross-session handoff (re-brief, repeated dead ends, duplicate work) | ~200–350 (thread header + immutable message + structured report) | ~30–50% on handoff | + kills ambiguity and stale work; − thread overhead on tiny tasks |
+| Code Map | ~350–550 per re-orientation (re-scan repo, re-find entry points, repeat audit findings) | ~150–250 (read 14-section map + ledger row) | ~30–50% on re-orientation | + durable anchors and change map; − map must be refreshed when code changes |
 
 ---
 
@@ -111,19 +119,37 @@ See [Quick Start](#-quick-start): copy the folder, then `python3 agent_coms_prot
 
 ---
 
+## 🧭 Code Map Protocol
+
+A durable, read-only description of the codebase as it exists today, plus a per-area progress ledger:
+
+- **Map stays in `.agents/code-map/CODEBASE_MAP.md`** — provenance header (`Generated`, `Repository`, `Baseline commit`, `Toolchain used for measurements`, `Verification at time of writing`) and 14 required sections: what the project is, size at a glance, top-level folder map, file-by-file map, dependency graph, runtime data flow, concurrency & lock ownership, resource & memory bounds, build & platform matrix, test map, deployment & operations map, where to change what, code health snapshot, keeping this document current.
+- **Progress ledger in `.agents/code-map/PROGRESS.md`** — table `Area | State | Evidence | Notes`, states fixed to `mapped → planned → implemented → verified`; the planner/main session owns promotions and evidence is mandatory.
+- **Anchors + measured numbers only** — cite `path:line`; counts come from recorded commands; never fabricate numbers or write secrets.
+- **Zero-dependency CLI** — `init_code_map.py` installs the layout and templates, injects directives, validates the map and ledger (`--validate`), and handles backup/restore/uninstall.
+
+### Usage
+
+See [Quick Start](#-quick-start): copy the folder, then `python3 code_map_protocol/init_code_map.py`. Or tell your agent:
+
+> *"Read `code_map_protocol/CODE_MAP_PROTOCOL.md` and map this codebase."*
+
+---
+
 ## 🗺️ Future roadmap
 
-Structural change landed: runtime state now lives under `.agents/` (`.agents/coms/`, `.agents/plans/`).
+Structural change landed: runtime state now lives under `.agents/` (`.agents/coms/`, `.agents/plans/`, `.agents/code-map/`).
 
-Seven protocols on the drawing board (tracked in [`TODO.md`](./TODO.md), tackle order + proposals linked there — design questions open, nothing built yet):
+`code_map_protocol/` shipped on 2026-12-31 (renamed from the planned `architect_protocol/`).
 
-- **`architect_protocol/`** — durable codebase cartography: map new or existing apps so agents can look up blueprints and track progress per area.
+Six protocols on the drawing board (tracked in [`TODO.md`](./TODO.md), tackle order + proposals linked there — design questions open, nothing built yet):
+
 - **`agent_builder_protocol/`** — agent scaffolding installer: populate empty workspaces (or upgrade existing ones) with the right `AGENTS.md`, rules, and skills for the stack.
 - **`prompt_cache_protocol/`** — prefix-stability for LLM prompt caching: stable-first file layouts + an auditor, so cached input tokens hit and misses drop.
 - **`memory_protocol/`** — long-term memory across sessions: handoff saves one session, this one remembers everything learned across missions.
-- **`decision_protocol/`** — decision records: plans capture *what*, this captures *why* (numbered, statused, annotated onto the architect map).
+- **`decision_protocol/`** — decision records: plans capture *what*, this captures *why* (numbered, statused, annotated onto the code map).
 - **`release_protocol/`** — release gates: version, changelog, migration notes, rollout/rollback.
-- **`onboarding_protocol/`** — guided codebase tours for newcomers, generated from the architect map.
+- **`onboarding_protocol/`** — guided codebase tours for newcomers, generated from the code map.
 
 ---
 

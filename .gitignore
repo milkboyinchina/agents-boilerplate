@@ -27,3 +27,6 @@ Thumbs.db
 .agents/coms/locks/
 .agents/coms/broadcasts/
 .agents/coms/versions.json
+
+# Agent workspace runtime state created by init_code_map.py in test runs
+.agents/code-map/versions.json

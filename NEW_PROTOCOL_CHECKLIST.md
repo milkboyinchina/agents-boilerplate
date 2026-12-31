@@ -8,8 +8,8 @@ Follow this checklist when adding a boilerplate to this collection. It encodes t
 
 - [ ] Folder name: spaces become `_`, always append `_protocol` (e.g. `agent_coms_protocol/`).
 - [ ] Never kebab-case, never a bare name without the `_protocol` suffix.
-- [ ] Runtime state dir (if any) unmistakably distinct from the source folder — never one letter apart; active convention is `.agents/coms/` and `.agents/plans/`.
-- [ ] CLI entry point lives at `<folder>/<verb>_<noun>.py` (e.g. `init_coms.py`).
+- [ ] Runtime state dir (if any) unmistakably distinct from the source folder — never one letter apart; active convention is `.agents/coms/`, `.agents/plans/`, and `.agents/code-map/`.
+- [ ] CLI entry point lives at `<folder>/<verb>_<noun>.py` (e.g. `init_coms.py`, `init_code_map.py`).
 
 ## 2. Required files
 
@@ -28,7 +28,7 @@ Follow this checklist when adding a boilerplate to this collection. It encodes t
 
 ## 4. Runtime hygiene
 
-- [ ] Runtime lives under `.agents/` (`.agents/coms/`, `.agents/plans/`); source stays committed.
+- [ ] Runtime lives under `.agents/` (`.agents/coms/`, `.agents/plans/`, `.agents/code-map/`); source stays committed.
 - [ ] Gitignore lines for runtime dirs are ensured + stale per-path lines pruned at init, idempotent.
 - [ ] `--check` reports gitignore status; cron/scheduler presence where applicable.
 - [ ] No raw secrets, no model IDs, no machine-specific paths in committed files.

@@ -1,17 +1,17 @@
-# Proposal: `onboarding_protocol/` — Guided Codebase Tours (TODO #8, after architect)
+# Proposal: `onboarding_protocol/` — Guided Codebase Tours (TODO #10, after code_map)
 
-> **Scope.** New boilerplate `onboarding_protocol/` in `agents-boilerplate/`, explicitly scheduled *after* `architect_protocol/` — its tours generate from the architect map, and it is weak standalone. Planning only — no source changes in this step.
+> **Scope.** New boilerplate `onboarding_protocol/` in `agents-boilerplate/`, explicitly scheduled *after* `code_map_protocol/` — its tours generate from the code map, and it is weak standalone. Planning only — no source changes in this step.
 
 ## Problem
 
-New agents (and contributors) face cold-start orientation: full re-scans, repeated questions, slow first missions. The architect map will hold everything a tour needs, but nothing turns the map into a guided path.
+New agents (and contributors) face cold-start orientation: full re-scans, repeated questions, slow first missions. The code map will hold everything a tour needs, but nothing turns the map into a guided path.
 
 ## What this proposes
 
-- **Map-generated tours**: ordered walkthroughs (areas → entry points → edges → progress states) rendered from the `architect_protocol/` blueprint, not hand-written.
+- **Map-generated tours**: ordered walkthroughs (areas → entry points → edges → progress states) rendered from the `code_map_protocol/` map, not hand-written.
 - **Role-scoped paths**: planner tour (map + ledger + ADRs) vs executor tour (entry points + anchors + tests) vs auditor tour (packets + ledger + gates).
 - **Freshness rule**: tours regenerate when the map changes; a stale tour fails its own header check instead of misleading.
-- **Honest boundary**: requires an existing architect map — without one, the protocol refuses with a pointer to `architect_protocol/` (no hollow tours).
+- **Honest boundary**: requires an existing code map — without one, the protocol refuses with a pointer to `code_map_protocol/` (no hollow tours).
 
 ## Files (per NEW_PROTOCOL_CHECKLIST.md)
 

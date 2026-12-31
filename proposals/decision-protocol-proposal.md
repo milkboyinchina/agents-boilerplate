@@ -9,7 +9,7 @@ Six months later nobody knows why a pattern was chosen or which alternatives die
 ## What this proposes
 
 - **Numbered ADRs**: `ADR-NNNN` with status lifecycle (`proposed → accepted → superseded`), context/options/decision/consequences shape + templates.
-- **Map pairing**: decisions annotate the `architect_protocol/` map (decision → affected areas), so rationale is one hop from the blueprint.
+- **Map pairing**: decisions annotate the `code_map_protocol/` map (decision → affected areas), so rationale is one hop from the blueprint.
 - **Plan linkage**: Green cites ADR IDs in plan Notes where a task executes a past decision; superseding an ADR starts a new record, never rewrites the old one.
 
 ## Files (per NEW_PROTOCOL_CHECKLIST.md)

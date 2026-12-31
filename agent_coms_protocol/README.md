@@ -14,7 +14,7 @@ Cross-session work without a shared protocol turns into improvised chat handoffs
 | Two sessions collide on one GPU, service, or working tree | `.agents/coms/locks/` leases serialize shared resources with owner + TTL |
 | Plans and context are scattered / lost on compaction | Plans live in `.agents/plans/<slug>-YYYY-MM-DD.md`; same-role rollover carries a 4-bullet checkpoint |
 
-**Core idea:** coordination is a **transport layer**, not a second project record. `.agents/coms/` stores only intent, deltas, verdicts, blockers, and locks — plans, code, and evidence stay in their canonical homes (`.agents/plans/`, git, `results/`).
+**Core idea:** coordination is a **transport layer**, not a second project record. `.agents/coms/` stores only intent, deltas, verdicts, blockers, and locks — plans, code, and evidence stay in their canonical homes (`.agents/plans/`, git, the workspace evidence directory, e.g. `.agents/report/` or `results/`).
 
 ---
 
@@ -72,6 +72,8 @@ Runtime, created in the adopting workspace:
 ```
 
 Gitignore keys added by the init: `.agents/coms/active/`, `.agents/coms/archive/`, `.agents/coms/locks/`, `.agents/coms/broadcasts/`, `.agents/coms/versions.json`.
+
+Workspace-defined artifacts stay where the workspace's `AGENTS.md` puts them — e.g. `.agents/report/` (or `results/`) for evidence, `.agents/handoff/` for single-session handoff files, `.agents/code-map/` for a codebase map. The protocol only fixes `.agents/coms/` and `.agents/plans/`; messages point to other artifacts by path instead of duplicating them.
 
 ---
 

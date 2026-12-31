@@ -28,7 +28,7 @@ valid_for:
 ## Context & Evidence (Pointers Only)
 - Plan / task: `.agents/plans/...`
 - Commit / files: `<repo> @ <sha>` — `path/to/file`
-- Results / logs: `results/...`
+- Results / logs: `<workspace evidence dir>/...` (e.g. `.agents/report/` or `results/`)
 
 ## Findings / Action Requested
 <!-- For reviewer/auditor: use numbered IDs (F-01, F-02) tagged BLOCKING or NON-BLOCKING with file:line -->

@@ -26,7 +26,7 @@ plan). One brief = one stream lane / work unit. Default is
 ## Acceptance & Gates
 - Acceptance criteria: `<measurable criteria>`
 - Stop-on-fail gates: `<invariants, tests, locks, restore checks>`
-- Evidence paths: `results/raw/<dated-run>/...` (persist incrementally)
+- Evidence paths: `<workspace evidence dir>/raw/<dated-run>/...` (e.g. `.agents/report/` or `results/`; persist incrementally)
 
 ## Report Back (structured, pointers only)
 Return to planner/main session with: completed vs remaining; commits/files/

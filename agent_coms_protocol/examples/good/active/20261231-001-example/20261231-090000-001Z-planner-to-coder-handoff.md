@@ -28,7 +28,7 @@ Start task T1 of the example plan.
 ## Context & Evidence (Pointers Only)
 - Plan / task: `.agents/plans/example-feature-2026-12-31.md#T1`
 - Commit / files: `agents-boilerplate @ abc1234` — `src/example.py`
-- Results / logs: `results/raw/example/`
+- Results / logs: `.agents/report/raw/example/`
 
 ## Findings / Action Requested
 - [ ] Implement the example change

@@ -14,9 +14,19 @@ This directory carries **coordination only** (intent, handoff deltas, verdicts,
 blockers, locks). It is **never** a second copy of plans, code, or logs:
 
 - Plans live in `.agents/plans/` (see §11)
-- Test/benchmark artifacts live in `results/`
+- Test/benchmark artifacts live in the workspace evidence directory defined by
+  its `AGENTS.md` (e.g., `results/` or `.agents/report/`)
 - Code lives in git commits/branches
 - Messages stay concise (**≤ 150 lines**); link artifacts by path/SHA.
+
+**Workspace artifact map:** this protocol fixes only `.agents/coms/` (transport)
+and `.agents/plans/` (plans). Each workspace's `AGENTS.md` maps its other
+canonical artifacts — for example an evidence/report directory (`.agents/report/`
+or `results/`), optional single-session handoff files (e.g. `.agents/handoff/`),
+or a codebase map (e.g. `.agents/code-map/`). Messages point to those paths and
+never duplicate their contents; a same-role rollover message may reference a
+handoff file in the workspace handoff directory in addition to the 4-bullet
+checkpoint.
 
 **When to use vs. skip `.agents/coms/`:**
 - **Use** for cross-session / cross-harness handoffs, independent reviews or
@@ -178,7 +188,7 @@ Avoid vague prose ("looks good", "fixed"). Each role must supply verifiable fact
   locks, evidence paths, gates — §8.3).
 - **Any subagent role (`coder` / `executor` / `tester` / `reviewer` /
   `auditor` / `researcher`)**: execute only the briefed scope; persist evidence
-  incrementally under the briefed `results/` path; return a concise structured
+  incrementally under the briefed evidence path; return a concise structured
   report (completed vs remaining, commits/files/commands + exit codes, evidence
   paths, `PASS`/`FAIL`/`INCONCLUSIVE`, keep/revert/skip, ground-truth/restore
   state, blockers/open issues). Do not paste large logs; cite paths/hashes.
@@ -190,7 +200,7 @@ Avoid vague prose ("looks good", "fixed"). Each role must supply verifiable fact
   `F-02`, ...) classified as `BLOCKING` or `NON-BLOCKING`, with `file:line` and
   concrete pass criteria.
 - **`tester` & `executor` (`test-report`)**: exact commands executed, exit
-  codes, artifact paths in `results/`, explicit `PASS` / `FAIL` /
+  codes, artifact paths in the workspace evidence directory, explicit `PASS` / `FAIL` /
   `INCONCLUSIVE`, and restore/lock/temp state. Smoke tests must be labeled
   smoke tests (never reported as benchmarks).
 - **`researcher` (`response`)**: separate verified facts (with file/commit/URL
@@ -237,8 +247,8 @@ sequence:
      hardware locks; hardware runs stay strictly serialized unless the user
      explicitly approves otherwise.
 4. **Act & Hand Off:**
-   - Perform work in the canonical workspace artifacts (code, plans, `results/`).
-   - Persist evidence incrementally under `results/` so a cancelled,
+   - Perform work in the canonical workspace artifacts (code, plans, workspace evidence directory).
+   - Persist evidence incrementally under the workspace evidence directory so a cancelled,
      rate-limited, or rolled-over run can resume from disk; refresh
      `THREAD.md` `heartbeat_at` at task/phase boundaries or at least every
      30 min during long runs.
@@ -267,7 +277,7 @@ sequence:
 
 **Minimal human relay:** When a human relays a handoff between external sessions, give them only the message file path — do not repeat its contents as a long copy-paste prompt.
 
-**Batch when safe:** Prefer the largest safe sequential handoff (fewer relays and fewer stop/probe/restore cycles) provided every work unit still isolates one variable, keeps separate commits/`results/` artifacts, enforces stop-on-fail gates, and leaves independent reviews/audits in a separate `to_session: new` thread.
+**Batch when safe:** Prefer the largest safe sequential handoff (fewer relays and fewer stop/probe/restore cycles) provided every work unit still isolates one variable, keeps separate commits/evidence artifacts, enforces stop-on-fail gates, and leaves independent reviews/audits in a separate `to_session: new` thread.
 
 ---
 
@@ -309,7 +319,7 @@ a diff just written, or completing remaining reps of one diagnostic).
    `expires_at` in the lock file upon claiming.
 5. **Cold-start grounding:** Any fresh session claiming `to_session: new` must
    verify critical facts directly from ground truth (`git status`/`log`,
-   `.agents/plans/`, `results/`, service/resource state) rather than trusting
+   `.agents/plans/`, workspace evidence directory, service/resource state) rather than trusting
    prior prose alone.
 
 ---
@@ -381,7 +391,7 @@ streams** section (near the task list / design) that specifies:
   (§8.5).
 - Per-stream write scope / worktree/branch and required resource locks
   (`locks/<resource>.lock.md`).
-- Evidence paths (`results/raw/<dated-run>/...`), acceptance/stop-on-fail
+- Evidence paths (workspace evidence directory, e.g. `results/raw/<dated-run>/...` or `.agents/report/...`), acceptance/stop-on-fail
   gates, and the required structured report back to the planner.
 - For multi-stream: explicit independence proof, merge/integration order, and
   how shared writes are avoided/serialized.
@@ -405,15 +415,16 @@ integration; subagents report structured results and may propose statuses.
   report format. Preflight the model against the harness; missing, unsupported,
   or mismatched model = hard stop + human escalation (§8.5).
 - **During work**, the subagent persists results/evidence incrementally to
-  `results/` (so a cancelled/rate-limited/rolled-over run can resume from
+  the workspace evidence directory (so a cancelled/rate-limited/rolled-over run can resume from
   disk), respects all locks and restore/cleanup rules, and never edits another
   stream's files or another thread's messages.
 - **On completion**, the subagent writes a concise structured report to the
   planner/main session and, when a coms thread exists, a new immutable message
   per §2. Required content: completed vs remaining, commits/files/commands and
-  exit codes, evidence paths, `PASS`/`FAIL`/`INCONCLUSIVE`, keep/revert/skip,
-  ground-truth/restore state (services, processes, locks, temp files), blockers
-  and open issues. No large log paste; cite paths/hashes.
+  exit codes, evidence paths in the workspace evidence directory,
+  `PASS`/`FAIL`/`INCONCLUSIVE`, keep/revert/skip, ground-truth/restore state
+  (services, processes, locks, temp files), blockers and open issues. No large
+  log paste; cite paths/hashes.
 - **No self-approval:** a subagent never marks its own task `DONE`/`approved`
   or archives a thread/plan unless the plan explicitly delegates and the
   planner validates; independent review/audit still follows §7 (`to_session:

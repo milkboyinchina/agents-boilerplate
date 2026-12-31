@@ -200,7 +200,7 @@ def _parse_scalar(raw: str):
     if (value.startswith('"') and value.endswith('"')) or (value.startswith("'") and value.endswith("'")):
         return value[1:-1]
     low = value.lower()
-    if low in ("null", "~", "none"):
+    if low in ("null", "~"):
         return None
     if low == "true":
         return True

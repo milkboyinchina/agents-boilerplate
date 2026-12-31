@@ -5,6 +5,23 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 > 📍 **Horizon Standard**: Every entry MUST conclude with the MilkTechERP `#### 📍 Horizon & Next Actionable Tasks` section detailing 1. Immediate Next Step, 2. Unfinished Work, and 3. Open Defects.
 
+## 📝 [2026-12-31] Agent Coms Protocol — Workspace Artifact Mapping + Closed-Thread Validator Fix
+- **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Plan-ID**: `archive-old-protocols-adopt-oldesk-2026-12-31` (follow-up)
+- **Scope / Components**:
+  - Generalized evidence/artifact references in `agent_coms_protocol/AGENT_COMS_PROTOCOL.md`, `README.md`, `SKILL.md`, `templates/message.md`, `templates/subagent-brief.md`, and the good example: the workspace's `AGENTS.md` defines the evidence directory (e.g. `.agents/report/` or `results/`) and optional handoff/map directories (e.g. `.agents/handoff/`, `.agents/code-map/`); coms points to them and never duplicates them. Same-role rollover messages may reference a handoff file in the workspace handoff directory in addition to the 4-bullet checkpoint.
+  - `agent_coms_protocol/init_coms.py`: fixed frontmatter scalar parsing so the literal `none` (used by `next_actor: none` / `claimed_by: none` on closed threads) is no longer coerced to YAML null and rejected as `invalid next_actor 'None'`.
+- **Quality & Verification Results**:
+  - `py_compile` clean; good fixture passes; all 9 bad fixtures still fail with line-numbered errors.
+  - Verified against another workspace (`linuxapp/vnc-repeater`): closed-thread `next_actor: none` now accepted; its `.agents/coms/` still reports 19 legacy-format violations (pre-v1.2 unnumbered thread/message IDs, missing `stream_mode`) — migration not performed, read-only check only.
+  - Workspace artifact mapping documented for `.agents/plans/`, `.agents/coms/`, evidence dir, optional `.agents/handoff/` and `.agents/code-map/`.
+
+#### 📍 Horizon & Next Actionable Tasks
+1. **Immediate Next Step**: Decide whether to migrate `linuxapp/vnc-repeater` (AGENTS.md + `.agents/coms/PROTOCOL.md` + legacy thread IDs) to `agent_coms_protocol/` v1.2.
+2. **Unfinished Work**: Remaining planned protocols in `TODO.md`; optional migration of workspaces using pre-v1.2 `.agents/coms/` formats.
+3. **Open Defects**: None.
+
 ## 📝 [2026-12-31] Agent Coms Protocol v1.0.0 — Old Protocols Archived, Oldesk Protocol Adopted
 - **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

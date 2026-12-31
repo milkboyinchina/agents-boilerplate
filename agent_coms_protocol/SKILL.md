@@ -14,7 +14,7 @@ Do **not** open a coms thread for trivial 1-turn tasks, quick read-only question
 ## Rules to follow
 
 1. Read `.agents/coms/PROTOCOL.md` (installed copy of `AGENT_COMS_PROTOCOL.md`) before using coms.
-2. Plans live in `.agents/plans/<slug>-YYYY-MM-DD.md`; archive to `.agents/plans/archive/`. Never `/tmp`, `~/.opencode`, or outside the workspace.
+2. Plans live in `.agents/plans/<slug>-YYYY-MM-DD.md`; archive to `.agents/plans/archive/`. Never `/tmp`, `~/.opencode`, or outside the workspace. Workspace evidence/handoff/map dirs follow the workspace `AGENTS.md` (e.g. `.agents/report/`, `.agents/handoff/`, `results/`); point to them, never duplicate them in coms.
 3. Every plan has a **Task division / execution streams** section: `stream_mode: single` default, `multi` only when declared with independent lanes, disjoint `write_scope`, no shared exclusive resource; every subagent lane declares exact `provider/model`.
 4. Fail closed on model: missing, ambiguous, unsupported, or mismatched `provider/model` → do not start; emit `blocker`/`escalation` to `human`, set thread `status: waiting-human`, `next_actor: human`.
 5. Threads: `YYYYMMDD-NNN-slug`; messages: immutable `YYYYMMDD-HHMMSS-NNNZ-<from>-to-<to>-<type>.md`; one `to_role` baton-holder; observers in `cc_roles`; `valid_for` staleness gate; `to_session: new` for independent reviews/audits.

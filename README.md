@@ -54,11 +54,11 @@ python3 agents-boilerplate/agent_coms_protocol/init_coms.py --backup
 # 2. Refresh the collection (pull, re-copy, or re-download over the old one)
 git -C agents-boilerplate pull   # or: cp -r /fresh/agents-boilerplate ./agents-boilerplate
 
-# 3. Re-run the init — same command, same flags
-python3 agents-boilerplate/agent_coms_protocol/init_coms.py
+# 3. Re-run the init with --force to refresh copied spec/templates
+python3 agents-boilerplate/agent_coms_protocol/init_coms.py --force
 ```
 
-What survives: plans, threads, locks, archived evidence, and `AGENTS.md` blocks (re-runs print `[SKIP]`/`[OK]`, never duplicate or overwrite — except `--force`, which you asked for). Stale directive blocks from older versions are auto-replaced in place. What changes: CLI behavior, copied spec/templates, and directive wording pick up the new version when `--force` refreshes them. The same lifecycle flags exist for `code_map_protocol/init_code_map.py` (backups use `protocol-backup-code-map-<ts>.tar.gz`).
+What survives: plans, threads, locks, archived evidence, and `AGENTS.md` blocks (re-runs print `[SKIP]`/`[OK]`, never duplicate or overwrite existing runtime data). Stale directive blocks from older versions are auto-replaced in place. What changes: CLI behavior, copied spec/templates, and directive wording pick up the new version when `--force` refreshes them (existing threads/plans/locks are still preserved). Without `--force`, the init reports differing copied files with `[SKIP] ... use --force to refresh`. The same lifecycle flags exist for `code_map_protocol/init_code_map.py` (backups use `protocol-backup-code-map-<ts>.tar.gz`).
 
 ### Uninstall (leaving? read this)
 
@@ -80,12 +80,12 @@ Re-running `--uninstall` is a no-op.
 
 | Folder | Purpose |
 |---|---|
-| [`agent_coms_protocol/`](./agent_coms_protocol/) | Inter-agent coordination + planning: `.agents/coms/` threads, immutable messages, locks, subagent streams, `.agents/plans/` |
+| [`agent_coms_protocol/`](./agent_coms_protocol/) | Inter-agent coordination + planning: `.agents/coms/` threads, immutable messages, locks, subagent streams, external-AI pack-only channel (`external-auditor`), `.agents/plans/` |
 | [`code_map_protocol/`](./code_map_protocol/) | Durable codebase cartography: `.agents/code-map/` 14-section `CODEBASE_MAP.md` snapshot + `PROGRESS.md` ledger (`mapped → planned → implemented → verified`) |
 
 What changes for you (your mileage may vary — heuristics, not invoices):
 
-- `agent_coms_protocol/` — **Cross-session work stops being guesswork: plans live in one place, every handoff names one baton-holder, stale work blocks instead of silently running.**
+- `agent_coms_protocol/` — **Cross-session work stops being guesswork: plans live in one place, every handoff names one baton-holder, stale work blocks instead of silently running, and external web-AI audits travel as hash-verified pack-only packets with a verbatim reply in the thread.**
 - `code_map_protocol/` — **Agents stop re-discovering the same repo every mission: one anchored map answers "what is this, where is it, where do I change it?" and one ledger says how far each area got.**
 
 Retired protocols (kept for reference only, no longer installed): [`archive/handoff_protocol/`](./archive/handoff_protocol/), [`archive/question_protocol/`](./archive/question_protocol/), [`archive/tier_routing_protocol/`](./archive/tier_routing_protocol/), [`archive/traffic_light_protocol/`](./archive/traffic_light_protocol/). See [`COMPARISON.md`](./COMPARISON.md) for before/after transcripts.
@@ -109,7 +109,7 @@ A workspace-scoped coordination and planning system for multi-session, multi-har
 - **Plans live in `.agents/plans/`** — `<slug>-YYYY-MM-DD.md`, archive in `.agents/plans/archive/`, required sections including a mandatory **Task division / execution streams** section.
 - **Subagents** — `stream_mode: single` by default; `multi` only when declared with disjoint write scope and no shared exclusive resource. Every stream declares an exact `provider/model`; missing, unsupported, or mismatched models fail closed and escalate to `human`.
 - **Guardrails** — loop breaker (`round > 3` or 2 identical failures → escalate), no secrets in coms, no fabricated numbers, no inferred `git push` or destructive actions.
-- **External AI channel** — pack-only `external-auditor` exchanges: secret-free thread-local `pack/` with declared hashes, human relay, verbatim reply stored as an immutable comms message (no duplicate in the evidence dir); findings stay advisory until checked against ground truth.
+- **External AI channel** — pack-only `external-auditor` exchanges: immutable, secret-free thread-local `pack/` (`00_INSTRUCTIONS.md`, `01_PROMPT.md`, numbered sources, `PACK_ALL.md`, `MANIFEST.sha256`) with `pack_ref`/`pack_sha256` fields, `to_session: new`, human relay, and a verbatim reply stored as an immutable comms message in the same thread (`relayed_by: human`, `verbatim: true`; no duplicate in the evidence dir); findings stay advisory until checked against ground truth.
 - **Zero-dependency CLI** — `init_coms.py` installs the layout and templates, injects directives, validates messages/threads/locks (`--validate`), and handles backup/restore/uninstall.
 
 ### Usage

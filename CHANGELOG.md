@@ -5,6 +5,25 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 > 📍 **Horizon Standard**: Every entry MUST conclude with the MilkTechERP `#### 📍 Horizon & Next Actionable Tasks` section detailing 1. Immediate Next Step, 2. Unfinished Work, and 3. Open Defects.
 
+## 📝 [2026-12-31] Agent Coms Protocol v1.3 Documentation Sync
+- **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Plan-ID**: `agent-coms-docs-sync-2026-12-31`
+- **Scope / Components**:
+  - `agent_coms_protocol/AGENT_COMS_PROTOCOL.md`: documented external-channel fields in the THREAD and message schemas; added the `external-auditor` output contract; added an external-AI workflow note in §6; fixed reply `from_agent` wording to `external/<service>/<model-reported>`; added `pack_manifest` to the reply example and THREAD record note; corrected the pack-secrets guardrail reference to `§10, guardrail 3`; tightened the external-channel verification checklist.
+  - `agent_coms_protocol/README.md` + `SKILL.md`: documented the `--backup` → `--force` upgrade path (runtime data preserved, stale directives auto-replaced), full validator coverage (pack hash/manifest/secret scan), expanded external reply fields, and external-channel completion criteria.
+  - Root docs: `README.md` (explicit `--force` upgrade step, boilerplate row/benefit/external-AI bullet expanded), `COMPARISON.md` (external-AI before/after block), `CONTRIBUTING.md` (external-channel contract invariants + `--version` check), `NEW_PROTOCOL_CHECKLIST.md` (benefit table row range 3–6 matching shipped READMEs), `proposals/agent-coms-protocol-proposal.md` (v1.3 delta, `external-auditor` role row, pack-only/verbatim guardrail 6).
+- **Quality & Verification Results**:
+  - Documentation-only change; CLI stays `1.1.0` and no Python/fixture files were modified.
+  - `python3 -m py_compile agent_coms_protocol/init_coms.py` clean; `--validate agent_coms_protocol/examples/good` exit 0; all 13 `examples/bad/*` fixtures still fail with line-numbered errors.
+  - Grep confirms reply `from_agent` uses `<model-reported>`, `pack_manifest` is documented in reply/THREAD contracts, and no stale `§10.3` or v1.2-only delta references remain in active docs.
+  - Plan archived at `.agents/plans/archive/agent-coms-docs-sync-2026-12-31.md`; oldesk reference untouched; untracked stale RFC left untouched.
+
+#### 📍 Horizon & Next Actionable Tasks
+1. **Immediate Next Step**: Existing workspaces that synced an older runtime can follow the updated upgrade path (`--backup`, then `init_coms.py --force`) to pick up the v1.3 spec/templates and v1.1.0 directive block.
+2. **Unfinished Work**: Remaining planned protocols in `TODO.md` (agent_builder, prompt_cache, memory, decision, release, onboarding) and optional migration of workspaces using pre-v1.3 coms formats.
+3. **Open Defects**: None.
+
 ## 📝 [2026-12-31] Agent Coms Protocol v1.1.0 — External AI Channel (Protocol v1.3 Sync)
 - **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

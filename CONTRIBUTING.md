@@ -27,6 +27,7 @@ cp -r agent_coms_protocol code_map_protocol /path/to/your-project/
 
 * The **source vs runtime split**: source is the tracked `agent_coms_protocol/` and `code_map_protocol/` folders; runtime is `.agents/coms/` + `.agents/plans/` (gitignore lines ensured by `init_coms.py`) and `.agents/code-map/` (stamp ensured by `init_code_map.py`). Renaming one side without the other breaks installs.
 * Message filename/frontmatter schema and exit-code contracts — the validator parses them.
+* External-AI channel contract — thread-local `pack/` layout, `channel`/`access` enums, `pack_ref`/`pack_sha256`/`pack_manifest` hashes, `external-auditor` reply invariants (`relayed_by: human`, `verbatim: true`, UTC timestamps) — the validator enforces them.
 
 ---
 
@@ -37,6 +38,7 @@ cp -r agent_coms_protocol code_map_protocol /path/to/your-project/
 python3 -m py_compile agent_coms_protocol/init_coms.py
 
 # Validator fixtures (good passes, every bad fixture must fail with line numbers)
+python3 agent_coms_protocol/init_coms.py --version   # current CLI version
 python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/good
 for d in agent_coms_protocol/examples/bad/*/; do
   python3 agent_coms_protocol/init_coms.py --validate "$d" && echo "EXPECTED FAIL: $d" || true

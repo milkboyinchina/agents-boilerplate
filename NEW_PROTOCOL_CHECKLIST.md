@@ -24,7 +24,7 @@ Follow this checklist when adding a boilerplate to this collection. It encodes t
 
 - [ ] `## 💡 Why use this?` placed right after the intro, before Quick Start.
 - [ ] One paragraph: the concrete pain without the protocol.
-- [ ] A `Without this protocol | With this protocol` table, 3–4 rows, each row a concrete pain → concrete gain.
+- [ ] A `Without this protocol | With this protocol` table, 3–6 rows, each row a concrete pain → concrete gain.
 
 ## 4. Runtime hygiene
 

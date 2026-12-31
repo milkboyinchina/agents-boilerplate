@@ -155,18 +155,21 @@ Rules:
 
 Use the copy-ready files in `.agents/coms/templates/`:
 
-- `templates/THREAD.md` — single mutable routing header per thread (`status`,
-  `parent_thread`, `next_actor`, `claimed_by`, `claimed_at`, `heartbeat_at`,
-  `plan_ref`, `repo_ref`, `round`, `updated_at`, plus optional `stream_mode`
-  (`single` default | `multi`), `stream_id`, `model` (exact `provider/model`
-  required for subagent stream threads), `write_scope`, `resource_locks`).
+- `templates/THREAD.md` — single mutable routing header per thread. Core
+  fields: `status`, `parent_thread`, `next_actor`, `claimed_by`, `claimed_at`,
+  `heartbeat_at`, `plan_ref`, `repo_ref`, `round`, `updated_at`. Optional
+  fields: `stream_mode` (`single` default | `multi`), `stream_id`, `model`
+  (exact `provider/model` required for subagent stream threads), `write_scope`,
+  `resource_locks`, and the external-channel fields `channel` (`workspace`
+  default | `external-web`), `external_service`, `pack_ref`, `pack_sha256`,
+  `pack_manifest` (§11).
   If `THREAD.md` ever lags behind a message file, the latest timestamped
   message is the source of truth.
 - `templates/message.md` — immutable message envelope. Key required fields:
   - `from_role` and `from_agent: <harness>/<model>/<session-id>` (identifies
     harness and session cleanly across systems); external web AI uses
-    `from_agent: external/<service>/<declared-model>` and
-    `channel: external-web` (§11)
+    `channel: external-web` and, on the reply,
+    `from_agent: external/<service>/<model-reported>` (§11)
   - `to_role` (single baton-holder) and `to_session`:
     - `any` — default; any session of `to_role` may pick it up
     - `new` — **fresh session required** (must be a different session than
@@ -181,9 +184,11 @@ Use the copy-ready files in `.agents/coms/templates/`:
     the message to a subagent work stream (§8)
   - `model` — exact `provider/model` assignment for the target subagent stream
     (required on task briefs / subagent stream messages; no default, see §8.5).
-    External AI messages also declare the exact service + model and set
-    `channel: external-web`, `external_service`, `access: pack-only`,
-    `pack_ref`, `pack_sha256`, and (on replies) `relayed_by: human`,
+    External AI messages declare the exact service + declared model
+    (`model: <service>/<declared-model>`) and set `channel: external-web`,
+    `external_service`, `access: pack-only`, `pack_ref`, `pack_sha256`, and
+    `pack_manifest`; replies also record `model_reported`, `relayed_by: human`,
+    `relay_timestamp`, `external_timestamp`, optional `conversation_ref`, and
     `verbatim: true` (§11).
 - `templates/lock.md` — exclusive resource lease placed in `locks/<resource>.lock.md`
   with owner, harness/session, acquired UTC time, TTL, and release condition.
@@ -215,6 +220,13 @@ Avoid vague prose ("looks good", "fixed"). Each role must supply verifiable fact
   verdict (`approved` or `changes-requested`), plus numbered findings (`F-01`,
   `F-02`, ...) classified as `BLOCKING` or `NON-BLOCKING`, with `file:line` and
   concrete pass criteria.
+- **`external-auditor` (`audit-result` / `review-result` / `response`)**:
+  external reply relayed and stored verbatim by the human; report the declared
+  vs. reported model, UTC external timestamp, explicit verdict (`approved` or
+  `changes-requested`), numbered findings (`F-01`, ...) tagged `BLOCKING` or
+  `NON-BLOCKING`, answers to the numbered questions, and
+  `UNVERIFIABLE_FROM_PACK` for missing evidence. Findings are pack-scoped and
+  advisory until verified against workspace ground truth (§11).
 - **`tester` & `executor` (`test-report`)**: exact commands executed, exit
   codes, artifact paths in the workspace evidence directory, explicit `PASS` / `FAIL` /
   `INCONCLUSIVE`, and restore/lock/temp state. Smoke tests must be labeled
@@ -292,6 +304,8 @@ sequence:
    - Move the whole folder `active/<thread-id>/` → `archive/<thread-id>/`.
 
 **Minimal human relay:** When a human relays a handoff between external sessions, give them only the message file path — do not repeat its contents as a long copy-paste prompt.
+
+**External-AI threads (§11):** external web AI has no workspace access and never claims or heartbeats a thread; the planner opens the thread, the human relays the immutable `pack/` to a fresh web chat (`to_session: new`), and the planner records the reply verbatim as a new immutable message in the same thread before continuing the workflow.
 
 **Batch when safe:** Prefer the largest safe sequential handoff (fewer relays and fewer stop/probe/restore cycles) provided every work unit still isolates one variable, keeps separate commits/evidence artifacts, enforces stop-on-fail gates, and leaves independent reviews/audits in a separate `to_session: new` thread.
 
@@ -573,10 +587,10 @@ one thread folder and archives together.
 - Use controlled role **`external-auditor`** as the baton-holder on both the
   request (`planner → external-auditor`) and the reply (`external-auditor →
   planner`).
-- `from_agent` (reply): `external/<service>/<declared-model>`. The planner
+- `from_agent` (reply): `external/<service>/<model-reported>`. The planner
   records the **declared** model in the request (`model:
   <service>/<declared-model>`) and the **reported** model in the reply
-  (`model_reported`).
+  (`model_reported` and the `from_agent` suffix).
 - **Fail-closed declaration (analogous to §8.5):** the human must declare the
   exact service and model before the packet is sent. If undeclared, ambiguous,
   or the reply reports a different/unknown model, record `model_reported:
@@ -631,8 +645,8 @@ Required in `01_PROMPT.md`:
   `NON-BLOCKING` with evidence pointers, answers to questions, and a **hard
   length cap (≤120 lines recommended, ≤150 lines max)** so the verbatim reply
   fits one comms message. No code edits, no re-drafting the study.
-- No secrets/credentials/tokens in any pack file (§10.3); exclude unrelated
-  personal data.
+- No secrets/credentials/tokens in any pack file (§10, guardrail 3); exclude
+  unrelated personal data.
 
 Outbound request message (`type: audit-req` or `review-req`/`request`):
 
@@ -691,6 +705,7 @@ conversation_ref: <chat URL/ID or null>
 access: pack-only
 pack_ref: pack/PACK_ALL.md
 pack_sha256: <sha256>
+pack_manifest: pack/MANIFEST.sha256
 verbatim: true
 in_reply_to: <request-message-id>
 ```
@@ -701,14 +716,14 @@ in_reply_to: <request-message-id>
   `## Planner note (not part of external reply)`), never mixed into the
   verbatim report.
 - **No duplicate in the workspace evidence directory.** The comms message is
-  the canonical record; cite its message id and sha256 in plans, evidence,
-  or changelog. If a reply exceeds 150 lines, save the full verbatim text as
-  `pack/reply-<NNN>.md` in the same thread folder (still coms) and put
-  verdict + findings summary + sha256 in the message body; never move it to
-  the workspace evidence directory.
+  the canonical record; cite its message id and the sha256 of the verbatim
+  reply body in plans, evidence, or changelog. If a reply exceeds 150 lines,
+  save the full verbatim text as `pack/reply-<NNN>.md` in the same thread
+  folder (still coms) and put verdict + findings summary + sha256 in the
+  message body; never move it to the workspace evidence directory.
 - `THREAD.md` records `channel: external-web`, `external_service`, `pack_ref`,
-  `pack_sha256`; `next_actor: external-auditor` while waiting for relay, then
-  `next_actor: planner` on receipt.
+  `pack_sha256`, and `pack_manifest`; `next_actor: external-auditor` while
+  waiting for relay, then `next_actor: planner` on receipt.
 - **Validation gate:** external findings are pack-scoped and advisory.
   Workspace-state claims must be verified against ground truth by the planner
   or a workspace-access auditor before any approval/close; record refuted
@@ -769,7 +784,8 @@ All implementation plans live in the workspace at `.agents/plans/` — never in
       escalated to `human` and task not started.
 - [ ] Every plan carries a **Task division / execution streams** section.
 - [ ] External AI threads use only a thread-local `pack/` (hash-verified by
-      `pack_ref`/`pack_sha256`), `external-auditor` as baton-holder, and a
-      verbatim inbound reply in the same thread folder (no duplicate in the
-      workspace evidence directory).
+      `pack_ref`/`pack_sha256` and `MANIFEST.sha256`), `external-auditor` as
+      baton-holder, `to_session: new` on the request, and a verbatim inbound
+      reply in the same thread folder (no duplicate in the workspace evidence
+      directory).
 - [ ] No secrets, no fabricated numbers, no inferred irreversible actions.

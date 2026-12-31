@@ -36,6 +36,8 @@ Or tell your agent:
 
 Install is idempotent: a second run prints `[SKIP]`/`[OK]` and never overwrites existing threads, plans, locks, or templates (use `--force` to refresh copied templates/spec, or `--dry-run` to preview).
 
+Upgrading an existing runtime (e.g. from v1.2 to v1.3): run `--backup` first, then `init_coms.py --force` to refresh the copied `PROTOCOL.md` and templates; existing threads, plans, and locks are untouched. A stale directive block (`agent-coms v1.0.0` → `v1.1.0`) is upgraded automatically in place.
+
 ---
 
 ## Folder layout
@@ -96,7 +98,7 @@ For an independent audit/review from a web AI that has no workspace access:
 
 - Put the immutable, secret-free packet in the thread folder's `pack/` (`00_INSTRUCTIONS.md`, `01_PROMPT.md`, numbered sources, `PACK_ALL.md`, `MANIFEST.sha256`).
 - Send an `audit-req`/`review-req` to `external-auditor` with `to_session: new`, `channel: external-web`, `external_service`, declared `model`, `access: pack-only`, `pack_ref`, `pack_sha256`, and `pack_manifest`.
-- A human relays the pack; store the reply verbatim as a new immutable message in the same thread (`from_role: external-auditor`, `relayed_by: human`, `verbatim: true`). Never duplicate the canonical reply in the workspace evidence directory; external findings are pack-scoped/advisory until verified against ground truth.
+- A human relays the pack; store the reply verbatim as a new immutable message in the same thread (`from_role: external-auditor`, `from_agent: external/<service>/<model-reported>`, `model_reported`, `relayed_by: human`, `relay_timestamp`, `external_timestamp`, `verbatim: true`, `in_reply_to`). Never duplicate the canonical reply in the workspace evidence directory; external findings are pack-scoped/advisory until verified against ground truth.
 
 ### Plans (`.agents/plans/`)
 
@@ -116,7 +118,7 @@ For an independent audit/review from a web AI that has no workspace access:
 | *(no args)* | Create `.agents/coms/` + `.agents/plans/`, copy `PROTOCOL.md` + templates, add gitignore keys, inject the directive block into agent files, stamp version |
 | `--dry-run` | Preview every write without touching disk |
 | `--check [--json]` | Report install status (`runtime_ok`, `directives_ok`, `gitignore_ok`, `version_ok`, ...) |
-| `--validate PATH` | Validate a coms root, thread folder, or single `.md` file (messages, `THREAD.md`, lock files); prints errors with `path:line` and exits 1 |
+| `--validate PATH` | Validate a coms root, thread folder, or single `.md` file (messages, `THREAD.md`, lock files, external-channel fields); verifies `pack_ref` exists and matches `pack_sha256`, checks `pack_manifest` presence, and scans thread-local `pack/` files for secrets; prints errors with `path:line` and exits 1 |
 | `--force` | Refresh copied spec/templates and re-write directive block even if present |
 | `--yes` | Assume yes to prompts (create `AGENTS.md` if no directive file exists) |
 | `--quiet` | Suppress non-essential output |
@@ -137,6 +139,7 @@ python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples
 ```bash
 python3 -m py_compile agent_coms_protocol/init_coms.py
 python3 agent_coms_protocol/init_coms.py --help
+python3 agent_coms_protocol/init_coms.py --version   # 1.1.0
 python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/good
 for d in agent_coms_protocol/examples/bad/*/; do
   python3 agent_coms_protocol/init_coms.py --validate "$d" && echo "EXPECTED FAIL: $d" || true

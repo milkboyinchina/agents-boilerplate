@@ -3,10 +3,10 @@
 > **Status**: `IMPLEMENTED (2026-12-31)` — canonical spec now lives in [`../agent_coms_protocol/AGENT_COMS_PROTOCOL.md`](../agent_coms_protocol/AGENT_COMS_PROTOCOL.md); runtime layout is `.agents/coms/` + `.agents/plans/` (matching the oldesk production layout). Spec synced to oldesk v1.3 on 2026-12-31 (external AI channel §11). This file is kept as design history.
 > **Target**: `agents-boilerplate` (new protocol, per `NEW_PROTOCOL_CHECKLIST.md`).
 > **Folder**: `agent_coms_protocol/` (runtime dirs `.agents/coms/`, `.agents/plans/`).
-> **Origin**: hardened in practice across multi-session, multi-harness runs (CLI and IDE agents, subagents) spanning planner / executor / reviewer / auditor roles; final implementation ported from oldesk `.agents/coms/PROTOCOL.md` v1.2 (2026-12-28).
+> **Origin**: hardened in practice across multi-session, multi-harness runs (CLI and IDE agents, subagents) spanning planner / executor / reviewer / auditor roles; final implementation ported from oldesk `.agents/coms/PROTOCOL.md` v1.2 (2026-12-28) and synced to v1.3 (2026-12-31).
 > **Date**: 2026-12-11 (updated 2026-12-31).
 
-### Implementation delta vs this draft (v1.2 alignment)
+### Implementation delta vs this draft (v1.2 → v1.3 alignment)
 
 The shipped `agent_coms_protocol/` adds what production use proved necessary:
 
@@ -14,6 +14,7 @@ The shipped `agent_coms_protocol/` adds what production use proved necessary:
 - §8 Subagent execution streams and plan **Task division / execution streams** (`stream_mode: single` default, `multi` declared with independence/write-scope/lock proof), plus `templates/subagent-brief.md`.
 - §8.5 fail-closed exact `provider/model` declaration for every subagent stream (no default/inherit; missing/mismatched = escalate to human).
 - Heartbeat/TTL reclaim (60 min claim TTL, 30 min heartbeat), `write_scope`/`resource_locks` metadata, no-self-approval rule, close checklist.
+- §11 External AI channel (v1.3): controlled role `external-auditor`, immutable thread-local `pack/` (`00_INSTRUCTIONS.md`, `01_PROMPT.md`, numbered sources, `PACK_ALL.md`, `MANIFEST.sha256`), human relay, verbatim inbound comms message, external-channel fields (`channel`, `external_service`, `access`, `pack_ref`, `pack_sha256`, `pack_manifest`, `model_reported`, `relayed_by`, `relay_timestamp`, `external_timestamp`, `conversation_ref`, `verbatim`), guardrail 10, CLI 1.1.0 validator + 13 bad fixtures.
 - `.agents/plans/` plan-management conventions (naming, archive, required sections).
 - Decisions §8 resolved: root `.agents/coms/`; TTL 60 min; `round` per-thread; auto-archive manual. Old protocols archived under `archive/` on 2026-12-31.
 
@@ -107,6 +108,7 @@ A session's identity is **self-declared at claim/send time**, never centrally re
 | `reviewer` | Reviews diffs for correctness, edge cases, style |
 | `auditor` | Independent compliance, invariant, security, or policy audit |
 | `researcher` | Read-only investigation; facts vs. hypotheses |
+| `external-auditor` | External web AI (no workspace access, pack-only, human-relayed) for read-only audit/review/research; advisory only |
 | `human` | Approval/escalation gate (pushes, destructive ops, deadlocks) |
 
 - **Agent identity** — `from_agent: <harness>/<model>/<session-id-or-alias>`
@@ -237,6 +239,7 @@ Same-role rollover rules (`from_role == to_role`, `type: handoff`):
 3. **No secrets** under the coms root, ever, including inside quoted logs.
 4. **No fabricated numbers:** cite measured artifacts or state "not measured".
 5. **No inferred releases/pushes/deploys:** a coms approval never authorizes irreversible actions (git push, publish, delete, reboot, deploy); those require explicit human instruction under the adopting workspace's rules.
+6. **External AI is pack-only and verbatim:** external web AI has no workspace access and receives only a thread-local, secret-free `pack/` with declared hashes; a human relays; store its reply verbatim as an immutable comms message in the same thread (never duplicate it in the workspace evidence directory); findings are pack-scoped/advisory until verified against ground truth (§11).
 
 ---
 

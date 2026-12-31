@@ -39,6 +39,17 @@ round: 0
 
 For an external web AI with no workspace access, the same protocol adds a **pack-only channel**: immutable thread-local `pack/` + SHA-256 manifest, `external-auditor` baton, human relay, and a verbatim inbound message stored in the same thread instead of scattered chat pastes.
 
+```markdown
+# Without — excerpts pasted into a web chat
+You: *pastes half the study, gets advice, saves it in a scratch note*
+Next session: *has no idea which version was reviewed or what the model said*
+
+# With — .agents/coms/active/20261231-002-external-audit/ (excerpt)
+pack/PACK_ALL.md + pack/MANIFEST.sha256   # immutable, hash-verified, secret-free
+# request: planner -> external-auditor, to_session: new, access: pack-only
+# reply:   external-auditor -> planner, relayed_by: human, verbatim: true
+```
+
 ---
 
 ## 🗺️ Code Map

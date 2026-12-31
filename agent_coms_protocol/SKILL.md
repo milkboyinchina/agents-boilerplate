@@ -22,7 +22,7 @@ Do **not** open a coms thread for trivial 1-turn tasks, quick read-only question
 6. Locks: `.agents/coms/locks/<resource>.lock.md` with owner + TTL; release and record restore state; never overlap an active lease.
 7. Guardrails: loop breaker (`round > 3` or 2 identical failures → escalate to `human`), no secrets in coms, no fabricated numbers, no inferred `git push` or destructive actions.
 8. Subagents never self-approve; planner/main session validates results and owns plan status updates.
-9. External AI is pack-only (`external-auditor`): the packet lives only in the thread's `pack/` with `MANIFEST.sha256` and `pack_ref`/`pack_sha256` fields; `to_session: new`; human relays; the reply is stored verbatim in the same thread (`relayed_by: human`, `verbatim: true`), never duplicated in the workspace evidence dir; treat findings as pack-scoped/advisory and verify workspace-state claims against ground truth.
+9. External AI is pack-only (`external-auditor`): the immutable, secret-free packet lives only in the thread's `pack/` (`00_INSTRUCTIONS.md`, `01_PROMPT.md`, numbered sources, `PACK_ALL.md`, `MANIFEST.sha256`); the request uses `to_session: new`, `channel: external-web`, `external_service`, declared `model`, `access: pack-only`, `pack_ref`, `pack_sha256`, and `pack_manifest`; the human relays; the reply is a new immutable message in the same thread (`from_agent: external/<service>/<model-reported>`, `model_reported`, `relayed_by: human`, `verbatim: true`, relay/external UTC timestamps), never duplicated in the workspace evidence dir; treat findings as pack-scoped/advisory and verify workspace-state claims against ground truth.
 
 ## Steps (installing)
 
@@ -30,6 +30,7 @@ Do **not** open a coms thread for trivial 1-turn tasks, quick read-only question
 2. Confirm `--check --json` reports `runtime_ok`, `directives_ok`, `gitignore_ok`, `version_ok` true.
 3. Run `--validate .agents/coms` (empty runtime is valid).
 4. Remove the old boilerplate folders / runtime if migrating from the archived protocols; keep `.agents/` as the single runtime location.
+5. Upgrading an existing runtime: run `--backup`, then run the init with `--force` to refresh copied `PROTOCOL.md` + templates; existing threads, plans, and locks are preserved and stale directive blocks auto-upgrade.
 
 ## Completion criteria
 
@@ -37,3 +38,4 @@ Do **not** open a coms thread for trivial 1-turn tasks, quick read-only question
 - Directive block `<!-- protocol-block:agent-coms v1.1.0 -->` present in an agent directive file (e.g. `AGENTS.md`).
 - `.gitignore` covers the runtime dirs listed in the README.
 - If a workspace has active work, a plan exists in `.agents/plans/` with a valid Task division / execution streams section, and any open cross-session work has a thread in `.agents/coms/active/`.
+- External-AI threads include the hash-verified `pack/` (`PACK_ALL.md` + `MANIFEST.sha256`), an outbound request with `to_session: new`, and a verbatim inbound reply message in the same thread folder.

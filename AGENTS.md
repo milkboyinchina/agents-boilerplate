@@ -2,7 +2,7 @@
 
 Agent directives for this boilerplate collection repo.
 
-<!-- protocol-block:agent-coms v1.0.0 -->
+<!-- protocol-block:agent-coms v1.1.0 -->
 ### 🤝 Agent Coms Protocol (`.agents/coms/` + `.agents/plans/`)
 
 1. **Coordination only in coms**: cross-session work uses `.agents/coms/` threads (fixed roles, immutable UTC messages, single baton-holder, `valid_for` staleness gate, `to_session: new` for independent reviews). Skip coms for trivial 1-turn work.
@@ -11,6 +11,7 @@ Agent directives for this boilerplate collection repo.
 4. **Fail-closed model declaration**: every subagent stream declares its exact `provider/model` in the plan, brief, thread and message; no default or inheritance; missing/unsupported/mismatched = do not start, escalate to `human`.
 5. **Lock shared resources**: acquire `.agents/coms/locks/<resource>.lock.md` before exclusive access; respect TTL/heartbeat; release and record restore state.
 6. **Guardrails**: loop breaker at round > 3 or 2 identical failures -> escalate to `human`; no secrets in coms; no fabricated numbers; no inferred `git push` or destructive actions.
+7. **External AI channel is pack-only**: external web AI (`external-auditor`) gets only a thread-local, secret-free `pack/` with declared hashes and a human relay; store its reply verbatim as an immutable message in the same thread folder (never duplicate it in the workspace evidence dir); findings are pack-scoped/advisory.
 <!-- /protocol-block:agent-coms -->
 
 <!-- protocol-block:code-map v1.0.0 -->

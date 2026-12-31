@@ -14,6 +14,11 @@ repo_ref: <repo> @ <branch> (<short-sha>)
 write_scope: []                 # files/dirs/worktrees this thread may modify; [] = read-only
 resource_locks: []              # required locks, e.g. locks/gpu.lock.md
 round: 0                        # increment per handoff; escalate to human if > 3
+channel: workspace              # workspace | external-web (§11)
+external_service: null          # e.g. chatgpt.com when channel: external-web
+pack_ref: null                  # e.g. pack/PACK_ALL.md
+pack_sha256: null
+pack_manifest: null             # e.g. pack/MANIFEST.sha256
 updated_at: YYYY-MM-DDTHH:MM:SSZ
 ---
 

@@ -109,6 +109,7 @@ A workspace-scoped coordination and planning system for multi-session, multi-har
 - **Plans live in `.agents/plans/`** — `<slug>-YYYY-MM-DD.md`, archive in `.agents/plans/archive/`, required sections including a mandatory **Task division / execution streams** section.
 - **Subagents** — `stream_mode: single` by default; `multi` only when declared with disjoint write scope and no shared exclusive resource. Every stream declares an exact `provider/model`; missing, unsupported, or mismatched models fail closed and escalate to `human`.
 - **Guardrails** — loop breaker (`round > 3` or 2 identical failures → escalate), no secrets in coms, no fabricated numbers, no inferred `git push` or destructive actions.
+- **External AI channel** — pack-only `external-auditor` exchanges: secret-free thread-local `pack/` with declared hashes, human relay, verbatim reply stored as an immutable comms message (no duplicate in the evidence dir); findings stay advisory until checked against ground truth.
 - **Zero-dependency CLI** — `init_coms.py` installs the layout and templates, injects directives, validates messages/threads/locks (`--validate`), and handles backup/restore/uninstall.
 
 ### Usage

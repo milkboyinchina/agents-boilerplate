@@ -1,6 +1,6 @@
 # Proposal: `agent_coms_protocol/` — Cross-Agent Thread & Handoff Protocol
 
-> **Status**: `IMPLEMENTED (2026-12-31)` — canonical spec now lives in [`../agent_coms_protocol/AGENT_COMS_PROTOCOL.md`](../agent_coms_protocol/AGENT_COMS_PROTOCOL.md); runtime layout is `.agents/coms/` + `.agents/plans/` (matching the oldesk v1.2 production layout). This file is kept as design history.
+> **Status**: `IMPLEMENTED (2026-12-31)` — canonical spec now lives in [`../agent_coms_protocol/AGENT_COMS_PROTOCOL.md`](../agent_coms_protocol/AGENT_COMS_PROTOCOL.md); runtime layout is `.agents/coms/` + `.agents/plans/` (matching the oldesk production layout). Spec synced to oldesk v1.3 on 2026-12-31 (external AI channel §11). This file is kept as design history.
 > **Target**: `agents-boilerplate` (new protocol, per `NEW_PROTOCOL_CHECKLIST.md`).
 > **Folder**: `agent_coms_protocol/` (runtime dirs `.agents/coms/`, `.agents/plans/`).
 > **Origin**: hardened in practice across multi-session, multi-harness runs (CLI and IDE agents, subagents) spanning planner / executor / reviewer / auditor roles; final implementation ported from oldesk `.agents/coms/PROTOCOL.md` v1.2 (2026-12-28).

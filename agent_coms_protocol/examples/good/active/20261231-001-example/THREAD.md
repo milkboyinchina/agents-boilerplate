@@ -14,6 +14,11 @@ repo_ref: agents-boilerplate @ main (abc1234)
 write_scope: [src/, tests/]
 resource_locks: []
 round: 0
+channel: workspace
+external_service: null
+pack_ref: null
+pack_sha256: null
+pack_manifest: null
 updated_at: 2026-12-31T09:00:00Z
 ---
 

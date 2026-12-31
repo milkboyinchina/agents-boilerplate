@@ -6,7 +6,7 @@ Tracked future work for this collection. Newest first. Checked items move to `CH
 
 - [x] 1. `.protocol/` consolidation (archived protocols; superseded by `.agents/` layout on 2026-12-31)
 - [x] 2. Upgrade lifecycle (independent per-protocol versions + init stamp/report, README upgrade docs, `--backup`/`--restore` bundle format, `--uninstall` reusing it)
-- [x] 3. `agent_coms_protocol/` — inter-agent coordination + planning, ported from the oldesk-proven `.agents/coms/` v1.2 protocol (2026-12-31); old protocols archived to `archive/`
+- [x] 3. `agent_coms_protocol/` — inter-agent coordination + planning, ported from the oldesk-proven `.agents/coms/` protocol (v1.2 on 2026-12-31; synced to v1.3 external AI channel); old protocols archived to `archive/`
 - [ ] 4. `agent_builder_protocol/` (base for all workspaces, built on frozen paths/blocks)
 - [x] 5. `code_map_protocol/` — renamed from planned `architect_protocol/`; durable codebase cartography + per-area progress ledger, `.agents/code-map/` runtime seeded by the vnc-repeater 14-section map reference model (2026-12-31)
 - [ ] 6. `prompt_cache_protocol/` (dependency-free, small scope; lands early so every later build session burns fewer tokens — pays for itself)
@@ -31,6 +31,7 @@ Tracked future work for this collection. Newest first. Checked items move to `CH
 
 ## Done (see CHANGELOG.md for details)
 
+- [x] `agent_coms_protocol/` v1.1.0 — synced to oldesk protocol v1.3: external AI channel (§11), `external-auditor`, thread-local `pack/`, verbatim validation/fields (2026-12-31)
 - [x] `code_map_protocol/` v1.0.0 — renamed from planned `architect_protocol/`; 14-section `CODEBASE_MAP.md` + `PROGRESS.md` ledger under `.agents/code-map/` (2026-12-31)
 - [x] `agent_coms_protocol/` v1.0.0 — Agent Coms + plans (`.agents/coms/` + `.agents/plans/`), ported from oldesk v1.2 (2026-12-31)
 - [x] Old protocols archived under `archive/`: `handoff_protocol/`, `question_protocol/`, `tier_routing_protocol/`, `traffic_light_protocol/` (2026-12-31)

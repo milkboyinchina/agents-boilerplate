@@ -4,16 +4,19 @@ Canonical protocol for agent-to-agent coordination and implementation planning
 across **roles**, **sessions** (new or resumed), and **harnesses** (OpenCode,
 Claude Code, Codex, subagents, CLI scripts, and human operators).
 
-**Protocol version:** 1.2 (portable edition, based on the workspace-proven v1.2
-2026-12-28) — codifies subagent single/multi-stream execution and plan task
-division (§8), fail-closed explicit model declaration (§8.5), and comms
-improvements (heartbeat/TTL reclaim, write scope/locks metadata, self-approval
-ban, close checklist).
+**Protocol version:** 1.3 (portable edition, based on the workspace-proven v1.3
+2026-12-31) — adds the standardized **external AI channel (§11)**: pack-only
+audit/review packets for external web AI, human relay, verbatim replies stored
+as immutable comms messages in the thread folder, and the new controlled role
+`external-auditor`. Carries v1.2 (2026-12-28) subagent single/multi-stream
+execution and plan task division (§8), comms improvements (heartbeat/TTL
+reclaim, write scope/locks metadata, self-approval ban, close checklist), and
+**fail-closed explicit model declaration** for every subagent stream (§8.5).
 
 This directory carries **coordination only** (intent, handoff deltas, verdicts,
 blockers, locks). It is **never** a second copy of plans, code, or logs:
 
-- Plans live in `.agents/plans/` (see §11)
+- Plans live in `.agents/plans/` (see §12)
 - Test/benchmark artifacts live in the workspace evidence directory defined by
   its `AGENTS.md` (e.g., `results/` or `.agents/report/`)
 - Code lives in git commits/branches
@@ -44,12 +47,13 @@ checkpoint.
 ├── coms/
 │   ├── PROTOCOL.md      # This file (read before using coms)
 │   ├── templates/       # Starter templates (THREAD.md, message.md, lock.md, subagent-brief.md)
-│   ├── active/          # Open threads: one folder per topic (<YYYYMMDD>-<NNN>-<slug>/)
+│   ├── active/          # Open threads: one folder per topic (<YYYYMMDD>-<NNN>-<slug>/);
+│   │                    # thread may contain pack/ for external-AI packets (§11)
 │   ├── locks/           # Exclusive resource leases (e.g., gpu.lock.md)
 │   ├── broadcasts/      # Rare workspace-wide notices (e.g., branch freeze)
 │   └── archive/         # Closed or superseded threads (moved whole-folder)
 └── plans/
-    ├── <slug>-YYYY-MM-DD.md   # Active plans (see §11)
+    ├── <slug>-YYYY-MM-DD.md   # Active plans (see §12)
     └── archive/               # Finished or rejected plans
 ```
 
@@ -73,7 +77,8 @@ threads whole-folder from `active/<thread-id>/` to `archive/<thread-id>/`.
   for `YYYYMMDD-*` and use `max(existing NNN) + 1` (or `001` if none); never
   reuse a number, even after a thread is archived.
 - Legacy unnumbered thread folders keep their original IDs and are not
-  retroactively renumbered; they do not consume a number.
+  retroactively renumbered; they do not consume a number. Legacy immutable
+  messages also keep their original `thread:` frontmatter value.
 - Thread folder IDs stay stable for the life of the thread; per-step ordering
   is carried by the message filename prefix below.
 
@@ -91,9 +96,10 @@ in message-creation order within that thread so the operator can see which step
 the thread is on; `Z` follows `<NNN>` as the UTC marker. Compute the next
 number by counting existing message `.md` files in the thread folder (excluding
 `THREAD.md`) and adding 1 (or `max(existing NNN) + 1` when numbered messages
-exist); never reuse a number even if a message is superseded. The message
-frontmatter `id` must match the filename stem including the step number;
-`in_reply_to`/`supersedes` reference that `id`.
+exist); never reuse a number even if a message is superseded. Legacy messages
+with other names keep their filenames and still count toward the next step
+number. The message frontmatter `id` must match the filename stem including
+the step number; `in_reply_to`/`supersedes` reference that `id`.
 
 Examples:
 - `20261211-140510-001Z-planner-to-coder-handoff.md`
@@ -101,10 +107,13 @@ Examples:
 - `20261211-144820-003Z-tester-to-coder-test-report.md`
 - `20261211-150112-004Z-coder-to-reviewer-review-req.md`
 - `20261211-152214-005Z-reviewer-to-human-escalation.md`
+- `20261231-090000-001Z-planner-to-external-auditor-audit-req.md`
+- `20261231-091500-002Z-external-auditor-to-planner-audit-result.md`
 
 Rules:
 - Always use **UTC** timestamps (`YYYYMMDD-HHMMSS-NNNZ`). Distinct `<NNN>`
-  values keep same-second messages unique.
+  values keep same-second messages unique; the legacy `-2`, `-3` suffix is not
+  needed for new messages.
 - **Never edit or overwrite a sent message.** To correct or replace one, write a
   new message with `supersedes: <prior-message-id>`.
 - **One baton-holder per message:** `<to_role>` in the filename and `to_role` in
@@ -126,6 +135,7 @@ Rules:
 | `reviewer` | Reviews code/config diffs for correctness, edge cases, style |
 | `auditor` | Independent compliance, invariant, security, and policy audit |
 | `researcher` | Read-only investigation (docs, upstream code, logs, hypotheses) |
+| `external-auditor` | External web AI (no workspace access, pack-only, human-relayed) performing read-only audit/review/research requested by the planner; advisory only (§11) |
 | `human` | Approval and escalation gate (pushes, destructive ops, deadlocks) |
 
 ### Message Types (`<type>`)
@@ -154,7 +164,9 @@ Use the copy-ready files in `.agents/coms/templates/`:
   message is the source of truth.
 - `templates/message.md` — immutable message envelope. Key required fields:
   - `from_role` and `from_agent: <harness>/<model>/<session-id>` (identifies
-    harness and session cleanly across systems)
+    harness and session cleanly across systems); external web AI uses
+    `from_agent: external/<service>/<declared-model>` and
+    `channel: external-web` (§11)
   - `to_role` (single baton-holder) and `to_session`:
     - `any` — default; any session of `to_role` may pick it up
     - `new` — **fresh session required** (must be a different session than
@@ -168,7 +180,11 @@ Use the copy-ready files in `.agents/coms/templates/`:
   - `stream_mode` (`single` default | `multi`) and optional `stream_id` — ties
     the message to a subagent work stream (§8)
   - `model` — exact `provider/model` assignment for the target subagent stream
-    (required on task briefs / subagent stream messages; no default, see §8.5)
+    (required on task briefs / subagent stream messages; no default, see §8.5).
+    External AI messages also declare the exact service + model and set
+    `channel: external-web`, `external_service`, `access: pack-only`,
+    `pack_ref`, `pack_sha256`, and (on replies) `relayed_by: human`,
+    `verbatim: true` (§11).
 - `templates/lock.md` — exclusive resource lease placed in `locks/<resource>.lock.md`
   with owner, harness/session, acquired UTC time, TTL, and release condition.
 - `templates/subagent-brief.md` — planner→subagent task brief (scope, task
@@ -523,10 +539,187 @@ actors):
    `escalation` to `human` (`THREAD.md` `status: waiting-human`,
    `next_actor: human`) and wait for the human's declaration. Silent fallback
    is prohibited.
+10. **External AI Pack-Only & Verbatim:** External web AI has no workspace
+    access; send only an immutable, secret-free `pack/` and treat its findings
+    as pack-scoped/advisory (§11). Store the reply verbatim as a comms message
+    in the same thread folder — never edit it and do not duplicate it in the
+    workspace evidence directory as the canonical record.
 
 ---
 
-## 11. Plans (`.agents/plans/`)
+## 11. External AI Channel — Pack-Only Audit/Review with Web Chat
+
+Standardizes sending an audit/review packet to an external web AI (e.g.
+`chatgpt.com`, Gemini web, etc.) that has **no workspace access**, and storing
+its reply in `.agents/coms/` — not in the workspace evidence directory or
+another folder. The whole exchange (pack + request + verbatim reply) lives in
+one thread folder and archives together.
+
+### 11.1 When to use
+
+- **Use** for independent pack-only audit/review/research of a bounded
+  artifact set (study, plan, diff, evidence pack) when the external model is
+  the intended second opinion or no workspace-access auditor is available.
+- **Skip** for anything that needs repository/source/log ground truth beyond
+  what can be included in a pack; for approval gates that require verification
+  of workspace state, use a workspace-access `auditor` session (§7/§8) or have
+  the planner verify against ground truth after the external reply.
+- External AI operates in the normal thread model: `stream_mode: single`
+  default; one external audit/review thread per artifact set; no concurrent
+  external lanes unless the plan declares `multi` (§8.2).
+
+### 11.2 Role, model declaration, and fresh conversation
+
+- Use controlled role **`external-auditor`** as the baton-holder on both the
+  request (`planner → external-auditor`) and the reply (`external-auditor →
+  planner`).
+- `from_agent` (reply): `external/<service>/<declared-model>`. The planner
+  records the **declared** model in the request (`model:
+  <service>/<declared-model>`) and the **reported** model in the reply
+  (`model_reported`).
+- **Fail-closed declaration (analogous to §8.5):** the human must declare the
+  exact service and model before the packet is sent. If undeclared, ambiguous,
+  or the reply reports a different/unknown model, record `model_reported:
+  unknown` and treat the reply as advisory; emit a `blocker`/`escalation` to
+  `human` if the audit gate depends on it.
+- **`to_session: new` required:** each independent audit round uses a **fresh
+  web conversation** (do not reuse a chat that saw earlier drafts or the
+  planner's reasoning). For an intentional re-review continuation, state it in
+  the request and record `conversation_ref`; default is a new chat.
+- The external AI has no session to claim; `claimed_by` stays `none` and
+  `heartbeat_at` is not used. When `next_actor: external-auditor`, the thread
+  is waiting on human relay.
+
+### 11.3 Thread folder layout (pack inside the thread)
+
+```text
+.agents/coms/active/<thread-id>/
+├── THREAD.md
+├── pack/                                  # immutable outbound packet (single copy)
+│   ├── 00_INSTRUCTIONS.md                 # human relay steps; not sent to AI
+│   ├── 01_PROMPT.md                       # auditor role/scope/questions/output format
+│   ├── 02_STUDY.md … 0N_*.md              # numbered source artifacts/excerpts
+│   ├── PACK_ALL.md                        # single combined paste fallback
+│   └── MANIFEST.sha256                    # sha256 of every pack file incl. PACK_ALL.md
+├── <YYYYMMDD>-<HHMMSS>-<NNN>Z-planner-to-external-auditor-audit-req.md
+└── <YYYYMMDD>-<HHMMSS>-<NNN>Z-external-auditor-to-planner-audit-result.md
+```
+
+- The pack is the **only sanctioned copy** of excerpts inside coms; canonical
+  source artifacts still live in `.agents/plans/`, the workspace evidence
+  directory, or the repo. Never create a second pack copy in the workspace
+  evidence directory.
+- Once sent, a pack is **immutable**. Any correction or new artifact set =
+  new version directory `pack-v2/` (or `pack/<v2>/`) with new hashes and a new
+  request message with `supersedes: <prior-request-id>`.
+- `00_INSTRUCTIONS.md` tells the human how to deliver the pack (upload order
+  or paste `PACK_ALL.md`, split if size-limited) and that the reply must be
+  pasted back into this thread. It is not part of the AI prompt.
+
+### 11.4 Outbound packet + request message
+
+Required in `01_PROMPT.md`:
+
+- Role/scope: independent read-only auditor, **no workspace or internet
+  access**, audit only the pack; never guess missing code/evidence — mark it
+  `UNVERIFIABLE_FROM_PACK`.
+- Ground truth in pack: artifact names + paths + sha256, repo/branch/commit,
+  prior findings summary (if any).
+- Numbered audit questions to verify independently.
+- Output contract: model/harness line + UTC timestamp, `VERDICT: approved |
+  changes-requested`, numbered findings `F-01…` tagged `BLOCKING` or
+  `NON-BLOCKING` with evidence pointers, answers to questions, and a **hard
+  length cap (≤120 lines recommended, ≤150 lines max)** so the verbatim reply
+  fits one comms message. No code edits, no re-drafting the study.
+- No secrets/credentials/tokens in any pack file (§10.3); exclude unrelated
+  personal data.
+
+Outbound request message (`type: audit-req` or `review-req`/`request`):
+
+```yaml
+from_role: planner
+to_role: external-auditor
+cc_roles: [human]              # human performs the relay
+to_session: new                # fresh web conversation required
+type: audit-req
+status: action-required
+channel: external-web
+external_service: <service>
+model: <service>/<declared-model>   # human-declared service + model (no guessing)
+access: pack-only
+pack_ref: pack/PACK_ALL.md
+pack_sha256: <sha256>
+pack_manifest: pack/MANIFEST.sha256
+valid_for:
+  repo: <workspace/repo>
+  branch: <branch-or-na>
+  commit: <short-sha-or-na>
+  plan_version: "<version-or-na>"
+```
+
+Body: concise summary, pack pointer + hashes, output contract, and the human
+relay instruction. The human relays only the thread/message path (minimal
+relay §6) or the `pack/` path — no long copy-paste prompt in chat.
+
+### 11.5 Inbound reply — verbatim in coms (not another folder)
+
+The human opens a fresh chat on the service, delivers `01_PROMPT.md` +
+`02…0N` (or pastes `PACK_ALL.md`), and brings the reply back. The planner (or
+delegated human) writes it as a new immutable message in the **same thread
+folder**:
+
+```text
+<YYYYMMDD>-<HHMMSS>-<NNN>Z-external-auditor-to-planner-audit-result.md
+```
+
+Frontmatter:
+
+```yaml
+from_role: external-auditor
+from_agent: external/<service>/<model-reported>
+to_role: planner
+to_session: any
+type: audit-result            # or review-result/response
+status: approved | changes-requested
+channel: external-web
+external_service: <service>
+model_reported: "<model line from reply, or 'unknown'>"
+relayed_by: human
+relay_timestamp: <UTC when human pasted it back>
+external_timestamp: <UTC stated in reply>
+conversation_ref: <chat URL/ID or null>
+access: pack-only
+pack_ref: pack/PACK_ALL.md
+pack_sha256: <sha256>
+verbatim: true
+in_reply_to: <request-message-id>
+```
+
+- **Verbatim rule:** the body below the frontmatter is the external reply
+  **verbatim** — no editing, trimming, or reformatting. Planner commentary
+  belongs in a separate follow-up message (or clearly separated under
+  `## Planner note (not part of external reply)`), never mixed into the
+  verbatim report.
+- **No duplicate in the workspace evidence directory.** The comms message is
+  the canonical record; cite its message id and sha256 in plans, evidence,
+  or changelog. If a reply exceeds 150 lines, save the full verbatim text as
+  `pack/reply-<NNN>.md` in the same thread folder (still coms) and put
+  verdict + findings summary + sha256 in the message body; never move it to
+  the workspace evidence directory.
+- `THREAD.md` records `channel: external-web`, `external_service`, `pack_ref`,
+  `pack_sha256`; `next_actor: external-auditor` while waiting for relay, then
+  `next_actor: planner` on receipt.
+- **Validation gate:** external findings are pack-scoped and advisory.
+  Workspace-state claims must be verified against ground truth by the planner
+  or a workspace-access auditor before any approval/close; record refuted
+  pack-scope findings in the thread (e.g., path exists in workspace but was
+  absent from the pack).
+- Close and archive per §6; move the whole thread folder (including `pack/`
+  and verbatim reply messages) to `archive/`.
+
+---
+
+## 12. Plans (`.agents/plans/`)
 
 All implementation plans live in the workspace at `.agents/plans/` — never in
 `/tmp`, `~/.opencode`, or another directory outside the workspace.
@@ -561,7 +754,7 @@ All implementation plans live in the workspace at `.agents/plans/` — never in
 
 ---
 
-## 12. Verification Checklist
+## 13. Verification Checklist
 
 - [ ] `.agents/coms/` has `PROTOCOL.md`, `templates/`, `active/`, `locks/`,
       `broadcasts/`, `archive/`; `.agents/plans/` and `.agents/plans/archive/`
@@ -575,4 +768,8 @@ All implementation plans live in the workspace at `.agents/plans/` — never in
 - [ ] Every subagent stream declares its exact `provider/model`; missing model
       escalated to `human` and task not started.
 - [ ] Every plan carries a **Task division / execution streams** section.
+- [ ] External AI threads use only a thread-local `pack/` (hash-verified by
+      `pack_ref`/`pack_sha256`), `external-auditor` as baton-holder, and a
+      verbatim inbound reply in the same thread folder (no duplicate in the
+      workspace evidence directory).
 - [ ] No secrets, no fabricated numbers, no inferred irreversible actions.

@@ -2,7 +2,7 @@
 id: YYYYMMDD-HHMMSS-NNNZ-<from_role>-to-<to_role>-<type>
 thread: YYYYMMDD-NNN-short-slug
 timestamp: YYYY-MM-DDTHH:MM:SSZ
-from_role: planner              # planner | coder | executor | tester | reviewer | auditor | researcher | human
+from_role: planner              # planner | coder | executor | tester | reviewer | auditor | researcher | external-auditor | human
 from_agent: <harness>/<model>/<session-id>
 to_role: coder                  # single baton-holder
 cc_roles: []                    # FYI-only roles (do not act)
@@ -20,6 +20,19 @@ valid_for:
   branch: <branch-or-na>
   commit: <short-sha-or-na>
   plan_version: "<version-or-na>"
+# External-AI channel (§11) — omit or leave null for workspace agents:
+channel: workspace             # workspace | external-web
+external_service: null         # e.g. chatgpt.com
+access: workspace              # workspace | pack-only
+pack_ref: null                 # e.g. pack/PACK_ALL.md
+pack_sha256: null
+pack_manifest: null            # e.g. pack/MANIFEST.sha256
+model_reported: null           # reply only: model line from external AI (or "unknown")
+relayed_by: null               # reply only: human
+relay_timestamp: null          # reply only: UTC
+external_timestamp: null       # reply only: UTC stated in reply
+conversation_ref: null         # optional chat URL/ID
+verbatim: false                # true on external reply messages (body verbatim)
 ---
 
 ## Summary

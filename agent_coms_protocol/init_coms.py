@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import io
 import json
 import re
@@ -27,7 +28,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 PROTOCOL_KEY = "agent-coms"
 PROTOCOL_DIR = "agent_coms_protocol"
@@ -66,7 +67,10 @@ SPEC_NAME = "AGENT_COMS_PROTOCOL.md"
 INSTALLED_SPEC_NAME = "PROTOCOL.md"
 TEMPLATE_NAMES = ["THREAD.md", "message.md", "lock.md", "subagent-brief.md"]
 
-ROLES = {"planner", "coder", "executor", "tester", "reviewer", "auditor", "researcher", "human"}
+ROLES = {
+    "planner", "coder", "executor", "tester", "reviewer", "auditor",
+    "researcher", "external-auditor", "human",
+}
 MESSAGE_TYPES = {
     "handoff", "request", "response", "review-req", "review-result",
     "audit-req", "audit-result", "test-report", "blocker", "escalation",
@@ -75,13 +79,19 @@ MESSAGE_TYPES = {
 MESSAGE_STATUSES = {"action-required", "fyi", "approved", "changes-requested", "blocked", "resolved"}
 THREAD_STATUSES = {"open", "blocked", "waiting-human", "closed", "superseded"}
 STREAM_MODES = {"single", "multi"}
+CHANNELS = {"workspace", "external-web"}
+ACCESS_MODES = {"workspace", "pack-only"}
 
+_ROLE_RE = "(?:" + "|".join(re.escape(r) for r in sorted(ROLES, key=len, reverse=True)) + ")"
+_TYPE_RE = "(?:" + "|".join(re.escape(t) for t in sorted(MESSAGE_TYPES, key=len, reverse=True)) + ")"
 THREAD_FOLDER_RE = re.compile(r"^\d{8}-\d{3}-[a-z0-9][a-z0-9-]*$")
 MESSAGE_FILE_RE = re.compile(
     r"^(?P<date>\d{8})-(?P<time>\d{6})-(?P<step>\d{3})Z-"
-    r"(?P<from>[a-z]+)-to-(?P<to>[a-z]+)-(?P<type>[a-z-]+)\.md$"
+    rf"(?P<from>{_ROLE_RE})-to-(?P<to>{_ROLE_RE})-"
+    rf"(?P<type>{_TYPE_RE})\.md$"
 )
 UTC_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9]{16,}"),
@@ -99,6 +109,7 @@ DIRECTIVE_CORE = """### 🤝 Agent Coms Protocol (`.agents/coms/` + `.agents/pla
 4. **Fail-closed model declaration**: every subagent stream declares its exact `provider/model` in the plan, brief, thread and message; no default or inheritance; missing/unsupported/mismatched = do not start, escalate to `human`.
 5. **Lock shared resources**: acquire `.agents/coms/locks/<resource>.lock.md` before exclusive access; respect TTL/heartbeat; release and record restore state.
 6. **Guardrails**: loop breaker at round > 3 or 2 identical failures -> escalate to `human`; no secrets in coms; no fabricated numbers; no inferred `git push` or destructive actions.
+7. **External AI channel is pack-only**: external web AI (`external-auditor`) gets only a thread-local, secret-free `pack/` with declared hashes and a human relay; store its reply verbatim as an immutable message in the same thread folder (never duplicate it in the workspace evidence dir); findings are pack-scoped/advisory.
 """
 DIRECTIVE_BLOCK = (
     f"\n<!-- protocol-block:{PROTOCOL_KEY} v{__version__} -->\n"
@@ -259,18 +270,93 @@ def parse_frontmatter(text: str) -> tuple[bool, dict, dict]:
     return True, data, line_map
 
 
-def _secret_errors(path: Path, text: str) -> list[str]:
+def _secret_errors(path: Path, text: str, label: str = "coms content") -> list[str]:
     errors = []
     for lineno, line in enumerate(text.splitlines(), start=1):
         for pattern in SECRET_PATTERNS:
             if pattern.search(line):
-                errors.append(f"{path}:{lineno}: possible secret in coms content")
+                errors.append(f"{path}:{lineno}: possible secret in {label}")
                 break
     return errors
 
 
 def _fmt(path: Path, line: int, message: str) -> str:
     return f"{path}:{line}: {message}"
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _is_pack_dir_name(name: str) -> bool:
+    return name == "pack" or name.startswith("pack-")
+
+
+def _in_pack_dir(file_path: Path, root: Path) -> bool:
+    try:
+        parts = file_path.relative_to(root).parts[:-1]
+    except ValueError:
+        parts = file_path.parts[:-1]
+    return any(_is_pack_dir_name(part) for part in parts)
+
+
+def _pack_secret_errors(root: Path) -> list[str]:
+    """Scan all files inside thread-local pack/ directories for leaked secrets."""
+    if not root.exists() or not root.is_dir():
+        return []
+    pack_dirs = []
+    if _is_pack_dir_name(root.name):
+        pack_dirs.append(root)
+    pack_dirs.extend(p for p in root.rglob("*") if p.is_dir() and _is_pack_dir_name(p.name))
+    files: set[Path] = set()
+    for directory in pack_dirs:
+        for file_path in directory.rglob("*"):
+            if file_path.is_file():
+                files.add(file_path)
+    errors: list[str] = []
+    for file_path in sorted(files):
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        errors.extend(_secret_errors(file_path, text, label="coms pack content"))
+    return errors
+
+
+def _check_pack_reference(
+    path: Path,
+    data: dict,
+    line_of,
+    errors: list[str],
+    *,
+    require_manifest: bool = False,
+) -> None:
+    """Validate thread-local pack_ref/pack_sha256 (+ optional pack_manifest)."""
+    pack_ref = data.get("pack_ref")
+    pack_sha = data.get("pack_sha256")
+    if not isinstance(pack_ref, str) or not pack_ref:
+        errors.append(_fmt(path, line_of("pack_ref"), "external-web requires pack_ref (e.g. pack/PACK_ALL.md)"))
+        pack_path = None
+    else:
+        pack_path = path.parent / pack_ref
+        if not pack_path.is_file():
+            errors.append(_fmt(path, line_of("pack_ref"), f"pack_ref not found relative to thread folder: {pack_ref}"))
+    if not isinstance(pack_sha, str) or not SHA256_RE.match(pack_sha):
+        errors.append(_fmt(path, line_of("pack_sha256"), "pack_sha256 must be a 64-char lowercase hex sha256"))
+    elif pack_path is not None and pack_path.is_file():
+        actual = _sha256_file(pack_path)
+        if actual != pack_sha:
+            errors.append(_fmt(path, line_of("pack_sha256"), f"pack_sha256 does not match {pack_ref} (actual {actual})"))
+    pack_manifest = data.get("pack_manifest")
+    if require_manifest and not pack_manifest:
+        errors.append(_fmt(path, line_of("pack_manifest"), "external-web request requires pack_manifest (e.g. pack/MANIFEST.sha256)"))
+    if isinstance(pack_manifest, str) and pack_manifest:
+        if not (path.parent / pack_manifest).is_file():
+            errors.append(_fmt(path, line_of("pack_manifest"), f"pack_manifest not found relative to thread folder: {pack_manifest}"))
 
 
 def _validate_message(path: Path, text: str) -> list[str]:
@@ -356,6 +442,48 @@ def _validate_message(path: Path, text: str) -> list[str]:
     if stream_mode == "multi" and not model:
         errors.append(_fmt(path, line_of("model"), "stream_mode: multi requires an exact declared model (fail closed)"))
 
+    # External-AI channel (§11): defaults to workspace for existing messages.
+    channel = data.get("channel") or "workspace"
+    access = data.get("access") or "workspace"
+    if channel not in CHANNELS:
+        errors.append(_fmt(path, line_of("channel"), f"invalid channel '{channel}' (workspace | external-web)"))
+    if access not in ACCESS_MODES:
+        errors.append(_fmt(path, line_of("access"), f"invalid access '{access}' (workspace | pack-only)"))
+    if "verbatim" in data and not isinstance(data.get("verbatim"), bool):
+        errors.append(_fmt(path, line_of("verbatim"), "verbatim must be true or false"))
+    if access == "pack-only" and channel != "external-web":
+        errors.append(_fmt(path, line_of("access"), "access: pack-only requires channel: external-web"))
+    if from_role == "external-auditor" and channel != "external-web":
+        errors.append(_fmt(path, line_of("channel"), "from_role: external-auditor requires channel: external-web"))
+    if to_role == "external-auditor" and channel != "external-web":
+        errors.append(_fmt(path, line_of("channel"), "to_role: external-auditor requires channel: external-web"))
+    if channel == "external-web":
+        if access != "pack-only":
+            errors.append(_fmt(path, line_of("access"), "channel: external-web requires access: pack-only"))
+        if not data.get("external_service"):
+            errors.append(_fmt(path, line_of("external_service"), "channel: external-web requires external_service"))
+        is_reply = from_role == "external-auditor"
+        _check_pack_reference(path, data, line_of, errors, require_manifest=not is_reply)
+        from_agent = data.get("from_agent")
+        if is_reply:
+            if not (isinstance(from_agent, str) and from_agent.startswith("external/")):
+                errors.append(_fmt(path, line_of("from_agent"), "external-auditor from_agent must be external/<service>/<model>"))
+            if data.get("verbatim") is not True:
+                errors.append(_fmt(path, line_of("verbatim"), "external-auditor reply must set verbatim: true"))
+            if data.get("relayed_by") != "human":
+                errors.append(_fmt(path, line_of("relayed_by"), "external-auditor reply must set relayed_by: human"))
+            if not data.get("model_reported"):
+                errors.append(_fmt(path, line_of("model_reported"), "external-auditor reply must record model_reported (or 'unknown')"))
+            for ts_key in ("relay_timestamp", "external_timestamp"):
+                ts_val = data.get(ts_key)
+                if not isinstance(ts_val, str) or not UTC_ISO_RE.match(ts_val):
+                    errors.append(_fmt(path, line_of(ts_key), f"{ts_key} must be UTC format YYYY-MM-DDTHH:MM:SSZ"))
+        else:
+            if not model:
+                errors.append(_fmt(path, line_of("model"), "external-web request requires a declared model (no guessing)"))
+            if to_role == "external-auditor" and data.get("to_session") != "new":
+                errors.append(_fmt(path, line_of("to_session"), "external-auditor request requires to_session: new"))
+
     errors.extend(_secret_errors(path, text))
     return errors
 
@@ -402,6 +530,13 @@ def _validate_thread(path: Path, text: str) -> list[str]:
         errors.append(_fmt(path, line_of("model"), f"model '{model}' is forbidden — declare the exact provider/model (fail closed)"))
     if stream_mode == "multi" and not model:
         errors.append(_fmt(path, line_of("model"), "stream_mode: multi requires an exact declared model (fail closed)"))
+    channel = data.get("channel") or "workspace"
+    if channel not in CHANNELS:
+        errors.append(_fmt(path, line_of("channel"), f"invalid channel '{channel}' (workspace | external-web)"))
+    elif channel == "external-web":
+        if not data.get("external_service"):
+            errors.append(_fmt(path, line_of("external_service"), "channel: external-web requires external_service"))
+        _check_pack_reference(path, data, line_of, errors)
 
     errors.extend(_secret_errors(path, text))
     return errors
@@ -471,10 +606,13 @@ def validate_path(path: Path) -> tuple[bool, list[str]]:
             errors.extend(_validate_message(path, text))
         return (len(errors) == 0), errors
 
+    errors.extend(_pack_secret_errors(path))
     for file_path in sorted(path.rglob("*.md")):
         if not file_path.is_file():
             continue
         if "templates" in file_path.parts:
+            continue
+        if _in_pack_dir(file_path, path):
             continue
         if file_path.name in ("PROTOCOL.md", "README.md", "AGENT_COMS_PROTOCOL.md"):
             continue

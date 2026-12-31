@@ -7,6 +7,7 @@ Use this skill when:
 - A task crosses sessions, harnesses, or subagent contexts (handoff, review, audit, escalation, lock).
 - A workspace needs implementation plans tracked in `.agents/plans/`.
 - A subagent stream or parallel work lane must be declared, briefed, or reported back.
+- A bounded artifact set must go to an external web AI for a pack-only audit/review.
 - An agent asks where plans live, how to hand off work, or how to avoid colliding on a shared resource.
 
 Do **not** open a coms thread for trivial 1-turn tasks, quick read-only questions, or self-contained single-session edits.
@@ -21,6 +22,7 @@ Do **not** open a coms thread for trivial 1-turn tasks, quick read-only question
 6. Locks: `.agents/coms/locks/<resource>.lock.md` with owner + TTL; release and record restore state; never overlap an active lease.
 7. Guardrails: loop breaker (`round > 3` or 2 identical failures → escalate to `human`), no secrets in coms, no fabricated numbers, no inferred `git push` or destructive actions.
 8. Subagents never self-approve; planner/main session validates results and owns plan status updates.
+9. External AI is pack-only (`external-auditor`): the packet lives only in the thread's `pack/` with `MANIFEST.sha256` and `pack_ref`/`pack_sha256` fields; `to_session: new`; human relays; the reply is stored verbatim in the same thread (`relayed_by: human`, `verbatim: true`), never duplicated in the workspace evidence dir; treat findings as pack-scoped/advisory and verify workspace-state claims against ground truth.
 
 ## Steps (installing)
 
@@ -32,6 +34,6 @@ Do **not** open a coms thread for trivial 1-turn tasks, quick read-only question
 ## Completion criteria
 
 - `.agents/coms/{PROTOCOL.md,templates/,active/,locks/,broadcasts/,archive/}` and `.agents/plans/archive/` exist.
-- Directive block `<!-- protocol-block:agent-coms v1.0.0 -->` present in an agent directive file (e.g. `AGENTS.md`).
+- Directive block `<!-- protocol-block:agent-coms v1.1.0 -->` present in an agent directive file (e.g. `AGENTS.md`).
 - `.gitignore` covers the runtime dirs listed in the README.
 - If a workspace has active work, a plan exists in `.agents/plans/` with a valid Task division / execution streams section, and any open cross-session work has a thread in `.agents/coms/active/`.

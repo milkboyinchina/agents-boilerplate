@@ -37,6 +37,8 @@ round: 0
 # model: provider/model     |  its own exact declared model
 ```
 
+For an external web AI with no workspace access, the same protocol adds a **pack-only channel**: immutable thread-local `pack/` + SHA-256 manifest, `external-auditor` baton, human relay, and a verbatim inbound message stored in the same thread instead of scattered chat pastes.
+
 ---
 
 ## 🗺️ Code Map

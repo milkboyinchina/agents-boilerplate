@@ -5,6 +5,27 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 > 📍 **Horizon Standard**: Every entry MUST conclude with the MilkTechERP `#### 📍 Horizon & Next Actionable Tasks` section detailing 1. Immediate Next Step, 2. Unfinished Work, and 3. Open Defects.
 
+## 📝 [2026-12-31] Agent Coms Protocol v1.1.0 — External AI Channel (Protocol v1.3 Sync)
+- **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Plan-ID**: `agent-coms-v1.3-sync-2026-12-31`
+- **Scope / Components**:
+  - Synced `agent_coms_protocol/AGENT_COMS_PROTOCOL.md` to oldesk `.agents/coms/PROTOCOL.md` v1.3 (read-only reference, workspace specifics generalized): added standardized **External AI Channel §11** (pack-only audit/review packets in a thread-local immutable `pack/` with `00_INSTRUCTIONS.md`, `01_PROMPT.md`, numbered sources, `PACK_ALL.md`, `MANIFEST.sha256`; human relay; verbatim inbound reply stored as an immutable comms message in the same thread, not duplicated in the workspace evidence directory; findings pack-scoped/advisory); new controlled role `external-auditor`; external message/thread fields (`channel`, `external_service`, `access`, `pack_ref`, `pack_sha256`, `pack_manifest`, `model_reported`, `relayed_by`, `relay_timestamp`, `external_timestamp`, `conversation_ref`, `verbatim`); guardrail 10; Plans moved to §12, Verification Checklist to §13; legacy-message notes.
+  - `agent_coms_protocol/templates/{THREAD.md,message.md}` updated with external-channel fields; `lock.md` / `subagent-brief.md` kept compatible (generalized).
+  - `agent_coms_protocol/init_coms.py`: bumped 1.0.0 → 1.1.0; directive block adds rule 7 (external AI pack-only/verbatim); validator supports `external-auditor` (role + hyphenated filename regex with known roles/types), validates `channel`/`access`/`verbatim`, outbound external requests (`to_session: new`, declared `model`, `external_service`, `access: pack-only`, `pack_ref` exists + `pack_sha256` matches file, `pack_manifest` present), inbound external replies (`from_agent: external/...`, `relayed_by: human`, `verbatim: true`, `model_reported`, UTC relay/external timestamps), THREAD external fields, and scans thread-local `pack/` files for secrets; missing channel/access default to workspace for backward compatibility.
+  - `agent_coms_protocol/examples/good/` extended with `active/20261231-002-external-audit/` (valid THREAD, pack files + MANIFEST.sha256, audit-req, verbatim audit-result); added 4 bad fixtures (`external-request-not-new`, `external-missing-pack-sha`, `external-reply-not-verbatim`, `external-pack-secret`; total 13).
+  - Docs updated: `agent_coms_protocol/README.md` (external AI channel section, roles, benefit row, history v1.3), `SKILL.md` (trigger/rule 9, directive marker v1.1.0), root `README.md` (external AI bullet), `TODO.md` (v1.3 sync), `COMPARISON.md` (external AI paragraph), `proposals/agent-coms-protocol-proposal.md` (v1.3 status note), `AGENTS.md` directive block v1.1.0.
+- **Quality & Verification Results**:
+  - `python3 -m py_compile agent_coms_protocol/init_coms.py` clean; `--help`/`--version` report 1.1.0.
+  - `--validate agent_coms_protocol/examples/good` exit 0; external thread folder and verbatim reply message validate individually; all 13 `examples/bad/*` fixtures exit 1 with line-numbered errors (4 new external fixtures verified).
+  - Temp-workspace lifecycle (`/tmp/opencode/coms-v13-test`) passed: init twice (idempotent `[OK]`/`[SKIP]`) → `--check --json` all true (`code_version`/`installed_version` 1.1.0) → copy external example → `--validate .agents/coms` → `--backup` → `--uninstall` twice (second no-op) → `--restore` → validate/check pass; temp dir cleaned.
+  - `AGENTS.md` directive block exactly matches generated v1.1.0 block; oldesk reference read-only untouched.
+
+#### 📍 Horizon & Next Actionable Tasks
+1. **Immediate Next Step**: In workspaces already running an older agent-coms runtime, re-run `python3 agent_coms_protocol/init_coms.py --force` to refresh the copied spec/templates to v1.3 (directive block auto-upgrades) and stamp v1.1.0.
+2. **Unfinished Work**: Remaining planned protocols in `TODO.md` (agent_builder, prompt_cache, memory, decision, release, onboarding) and optional migration of workspaces using pre-v1.3 coms formats.
+3. **Open Defects**: None.
+
 ## 📝 [2026-12-31] Code Map Protocol v1.0.0 — Durable Cartography + Progress Ledger (renamed from `architect_protocol/`)
 - **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

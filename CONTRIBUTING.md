@@ -14,50 +14,47 @@ git clone https://github.com/milkboyinchina/agents-boilerplate.git
 cd agents-boilerplate
 
 # 2. Copy only what you need into your project
-cp -r question_protocol /path/to/your-project/
+cp -r agent_coms_protocol /path/to/your-project/
 ```
 
 **What's safe to change in your fork:**
 
 * Boilerplate folder names — but follow the naming rule: spaces become `_`, always append `_protocol`.
-* Registry contents (`routing.yaml` IDs, aliases, tool sections) — that's your data.
-* CLI defaults (thresholds, cadence) to match your team.
+* Runtime resource names in locks (e.g. `gpu-runtime`) — that's your workspace data.
+* CLI defaults (TTL, cadence) to match your team.
 
 **What must stay structurally intact:**
 
-* The **source vs runtime split**: every boilerplate is source `*_protocol/` (tracked) plus runtime under `.protocol/` (gitignored by one line) — `.protocol/green_amber_red_workspace/`, `.protocol/redteam/`, and so on. Renaming one side without the other breaks installs — see the `📁` changelog entries for the full lesson.
-* Registry/file schemas (`routing.yaml` subset, `state.json` shapes) — CLIs parse a fixed subset; checklists enforce it.
+* The **source vs runtime split**: source is the tracked `agent_coms_protocol/` folder; runtime is `.agents/coms/` + `.agents/plans/` with its gitignore lines ensured by `init_coms.py`. Renaming one side without the other breaks installs.
+* Message filename/frontmatter schema and exit-code contracts — the validator parses them.
 
 ---
 
 ## 2. Verify locally (copy-paste battery)
 
 ```bash
-# Compile all CLIs
-python3 -m py_compile traffic_light_protocol/init_teams.py \
-  handoff_protocol/handoff.py question_protocol/init_questions.py \
-  tier_routing_protocol/resolve_model.py
+# Compile the CLI
+python3 -m py_compile agent_coms_protocol/init_coms.py
 
-# Status + validators (all must be green)
-python3 traffic_light_protocol/init_teams.py --check
-python3 question_protocol/init_questions.py --validate question_protocol/examples/good_example.md
-python3 tier_routing_protocol/resolve_model.py --validate
-python3 tier_routing_protocol/resolve_model.py --check
+# Validator fixtures (good passes, every bad fixture must fail with line numbers)
+python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/good
+for d in agent_coms_protocol/examples/bad/*/; do
+  python3 agent_coms_protocol/init_coms.py --validate "$d" && echo "EXPECTED FAIL: $d" || true
+done
 
 # Bootstrap idempotency (second run must print [SKIP]/[OK], never duplicate)
-# -- run each --install/--init twice in a /tmp scratch dir, as in §3 below.
-
-# Stale-name sweep (adapt the patterns to your rename)
-grep -rn --exclude-dir=.git --exclude=CHANGELOG.md \
-  -e 'model_routing_protocol' -e 'green-amber-red-teams' -e 'handoff-protocol' -e 'question-protocol' .
-# Expect: no output (CHANGELOG.md history is intentionally untouched).
+# -- run init twice in a /tmp scratch dir, as in §3 below.
 ```
 
 ```bash
 # 3. Temp-lifecycle pattern (never test bootstraps in this repo)
 rm -rf /tmp/opencode/scratch && mkdir -p /tmp/opencode/scratch
-cp <protocol>/init_*.py /tmp/opencode/scratch/   # or resolve_model.py
-# ... run init → use → archive/remove → --check, all inside scratch ...
+cd /tmp/opencode/scratch && printf '# Test\n' > AGENTS.md
+python3 /path/to/agents-boilerplate/agent_coms_protocol/init_coms.py --yes
+python3 /path/to/agents-boilerplate/agent_coms_protocol/init_coms.py --yes   # idempotent
+python3 /path/to/agents-boilerplate/agent_coms_protocol/init_coms.py --check --json
+python3 /path/to/agents-boilerplate/agent_coms_protocol/init_coms.py --backup
+python3 /path/to/agents-boilerplate/agent_coms_protocol/init_coms.py --uninstall
 rm -rf /tmp/opencode/scratch
 ```
 
@@ -74,7 +71,7 @@ git fetch upstream
 git merge upstream/main   # or: git rebase upstream/main
 ```
 
-Keep local adaptations in clearly separated commits (rename vs behavior vs registry data) so upstream fixes merge cleanly. If you change a shared schema, propose it back upstream instead of forking the format.
+Keep local adaptations in clearly separated commits (rename vs behavior vs data) so upstream fixes merge cleanly. If you change a shared schema, propose it back upstream instead of forking the format.
 
 ---
 
@@ -88,12 +85,13 @@ Keep local adaptations in clearly separated commits (rename vs behavior vs regis
 
 ## 5. What NOT to commit
 
-Runtime state is per-machine and gitignored by each bootstrap CLI (single `.protocol/` line). Never force-add anything under `.protocol/`:
+Runtime state is per-machine and gitignored by `init_coms.py`:
 
-* `.protocol/question_workspace/state.json`
-* `.protocol/tier_routing_workspace/heartbeat.json`, `.protocol/tier_routing_workspace/routing_state.json`
-* `.protocol/green_amber_red_workspace/` workspaces, `.protocol/handoff_workspace/handoff-*.md` active files
-* `.protocol/redteam/{inbox,outbox,inbox-archive,outbox-archive}/*` packet contents (both sides)
+* `.agents/coms/active/` — open threads
+* `.agents/coms/archive/` — closed/superseded threads
+* `.agents/coms/locks/` — resource leases
+* `.agents/coms/broadcasts/` — workspace-wide notices
+* `.agents/coms/versions.json` — installed version stamp
 * `__pycache__/`, `*.pyc`
 
-Reviewable history (`routing_updates/pending-*.md`, archived handoffs/plans) **is** committed — that's the audit trail, not state.
+Reviewable history (plans in `.agents/plans/`, archived workflows in docs, evidence under `results/`) **is** committed when the workspace wants an audit trail — check the project's `.gitignore` policy.

@@ -5,6 +5,42 @@ All changes to this boilerplate collection MUST be logged here in **reverse-chro
 > ⚠️ **Author Convention**: Always format `- **Agent / Author**:` as `<model id> (<app name>)` (e.g. `Gemini 3.8 Flash (Antigravity)`, `Muse Spark (OpenCode)`).
 > 📍 **Horizon Standard**: Every entry MUST conclude with the MilkTechERP `#### 📍 Horizon & Next Actionable Tasks` section detailing 1. Immediate Next Step, 2. Unfinished Work, and 3. Open Defects.
 
+## 📝 [2026-12-31] Agent Coms Protocol v1.0.0 — Old Protocols Archived, Oldesk Protocol Adopted
+- **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
+- **Lifecycle Status**: `[COMPLETED]`
+- **Plan-ID**: `archive-old-protocols-adopt-oldesk-2026-12-31`
+- **Scope / Components**:
+  - Archived the four retired protocols under `archive/` (git-moved, history preserved): `handoff_protocol/`, `question_protocol/`, `tier_routing_protocol/`, `traffic_light_protocol/`. Removed local runtime state `.agent/protocol/` (D3-b).
+  - Added `agent_coms_protocol/` — portable port of the oldesk `.agents/coms/PROTOCOL.md` v1.2 plus `.agents/plans/` plan conventions: `README.md` (with mandatory `## 💡 Why use this?`), `AGENT_COMS_PROTOCOL.md` (12 sections: layout, thread/message naming, roles/types/statuses, schemas, output contracts, 5-step workflow, fresh-session policy, subagent streams §8, fail-closed model declaration §8.5, fan-out/fan-in, guardrails, plans convention, verification checklist), `SKILL.md`, `init_coms.py` (zero-dep CLI: init, `--dry-run`, `--check [--json]`, `--validate`, `--backup`/`--restore`, `--uninstall` archive-first, `--force`, `--yes`, `--quiet`), `templates/` (THREAD, message, lock, subagent-brief), `examples/good` + 9 `examples/bad/*` validator fixtures.
+  - Runtime layout matches oldesk: `.agents/coms/` (PROTOCOL.md, templates, active, locks, broadcasts, archive) and `.agents/plans/` (+ `archive/`). `init_coms.py` injects the `<!-- protocol-block:agent-coms v1.0.0 -->` directive block, stamps `.agents/coms/versions.json`, and ensures `.agents/coms/*` runtime gitignore lines.
+  - Updated active docs: `README.md` (single active boilerplate + archived note + install/upgrade/uninstall flow), `AGENTS.md` (replaced four old protocol blocks with one Agent Coms block; authoring rules updated), `TODO.md` (agent_coms done; old protocols retired), `NEW_PROTOCOL_CHECKLIST.md` (`.agents/` runtime convention), `CONTRIBUTING.md` (new verify battery/lifecycle), `COMPARISON.md` (Agent Coms before/after; retired protocols note), `.gitignore`; `proposals/agent-coms-protocol-proposal.md` updated to reflect v1.2 implementation.
+- **Quality & Verification Results**:
+  - `python3 -m py_compile agent_coms_protocol/init_coms.py` clean.
+  - `--validate agent_coms_protocol/examples/good` exit 0; all 9 `examples/bad/*` fixtures fail with line-numbered errors (bad-lock, bad-timestamp, cc-includes-baton, filename-id-mismatch, invalid-role, missing-valid-for, multi-without-model, secret-key, thread-id-mismatch).
+  - Temp-workspace lifecycle (`/tmp/opencode/coms-test`) passed: init → idempotent re-run (`[OK]`/`[SKIP]`) → `--check --json` all true → validate → `--backup` → `--uninstall` (idempotent second run) → `--restore` (14 restored).
+  - Stale-name grep clean for active docs (archive/ and CHANGELOG history excluded).
+
+#### 📍 Horizon & Next Actionable Tasks
+1. **Immediate Next Step**: Install `agent_coms_protocol` into any workspace that previously used the retired protocols and delete legacy `.agent/protocol/` runtime state there.
+2. **Unfinished Work**: Remaining planned protocols in `TODO.md` (agent builder, architect, prompt cache, memory, decision, release, onboarding).
+3. **Open Defects**: None.
+
+## 📝 [2026-12-11] Proposal: Cross-Agent Thread & Handoff Protocol (`agent_coms_protocol/`)
+- **Agent / Author**: DeepSeek V4.1 Flash Free (OpenCode)
+- **Lifecycle Status**: `[PROPOSAL]` (design only; no source/folder changes in this step)
+- **Plan-ID**: `n/a (proposal)`
+- **Scope / Components**:
+  - `proposals/agent-coms-protocol-proposal.md`: New single-file proposal for `agent_coms_protocol/` — harness-, project-, and workspace-agnostic inter-session transport (`<root>/PROTOCOL.md`, `templates/`, `active/`, `locks/`, `broadcasts/`, `archive/`). Specifies identity without a session registry (`<harness>/<model>/<session-id-or-alias>` self-declared at claim time), immutable UTC-timestamped message envelopes (`valid_for` staleness gate, `to_session: any|new`, `supersedes`, `lock_transfer`), single-baton `THREAD.md`, role output contracts, 5-step lifecycle, fresh-session policy (`to_session: new`) with same-role rollover rules, fan-out/fan-in via `parent_thread`, resource locks with TTL, and loop/escalation guardrails. Explicitly skips threads for trivial 1-turn tasks; no secrets, no inferred irreversible approvals.
+  - Includes `## 💡 Why use this?` pain→gain table and a non-overlap matrix with `traffic_light_protocol/` (policy), `handoff_protocol/` (single-session resume), `question_protocol/`, and `tier_routing_protocol/`.
+- **Quality & Verification Results**:
+  - Proposal-level acceptance criteria stated (workspace-agnosticism review, implementable from spec + templates alone, `--validate` good/bad fixtures, idempotent bootstrap, no stale names).
+  - No code executed; no existing protocol files modified.
+
+#### 📍 Horizon & Next Actionable Tasks
+1. **Immediate Next Step**: Review/approve the proposal, then build `agent_coms_protocol/` (README, full spec, SKILL, `init_coms.py`, templates, examples) per `NEW_PROTOCOL_CHECKLIST.md`.
+2. **Unfinished Work**: Open decisions in §8 (protocol root name, claim TTL, `round` semantics, auto-archive helper).
+3. **Open Defects**: None.
+
 ## 📝 [2026-10-24] Traffic-Light Protocol v2.2.0 — Validator Self-Gate, Amber Completion Guards, Template Version Fix
 - **Agent / Author**: Beam Free (OpenCode)
 - **Lifecycle Status**: `[COMPLETED]`

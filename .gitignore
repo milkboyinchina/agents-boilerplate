@@ -20,6 +20,10 @@ ENV/
 .DS_Store
 Thumbs.db
 
-# Agent workspace directories created by init_teams.py in test runs
+# Agent workspace runtime state created by init_coms.py in test runs
 
-.agent/protocol/
+.agents/coms/active/
+.agents/coms/archive/
+.agents/coms/locks/
+.agents/coms/broadcasts/
+.agents/coms/versions.json

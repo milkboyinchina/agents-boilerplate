@@ -1,0 +1,138 @@
+# agent_coms_protocol
+
+Inter-agent coordination and implementation planning for one workspace: threads, immutable messages, locks, subagent streams, and canonical plans.
+
+## 💡 Why use this?
+
+Cross-session work without a shared protocol turns into improvised chat handoffs: two sessions claim the same task, a fresh session acts on a stale commit, a reviewer reviews their own change, and plans live wherever the last agent put them. This protocol gives every agent one transport (`ideas` stay in coms, artifacts stay in their canonical homes) and one plan location.
+
+| Without this protocol | With this protocol |
+|---|---|
+| Two sessions both act on (or both ignore) the same handoff | One immutable message names one **single baton-holder** role; `THREAD.md` records `next_actor` and `claimed_by` |
+| A fresh session executes a stale handoff | Every message carries `valid_for` (branch / commit / plan version); mismatch produces a `blocker`, not silent execution |
+| The author reviews their own change; a subagent runs on the wrong model | `to_session: new` forces an independent session; every subagent stream declares its exact `provider/model` and fails closed if missing |
+| Two sessions collide on one GPU, service, or working tree | `.agents/coms/locks/` leases serialize shared resources with owner + TTL |
+| Plans and context are scattered / lost on compaction | Plans live in `.agents/plans/<slug>-YYYY-MM-DD.md`; same-role rollover carries a 4-bullet checkpoint |
+
+**Core idea:** coordination is a **transport layer**, not a second project record. `.agents/coms/` stores only intent, deltas, verdicts, blockers, and locks — plans, code, and evidence stay in their canonical homes (`.agents/plans/`, git, `results/`).
+
+---
+
+## Quick Start
+
+```bash
+# 1. Install into the target workspace (from the workspace root)
+python3 agents-boilerplate/agent_coms_protocol/init_coms.py
+
+# 2. Verify
+python3 agents-boilerplate/agent_coms_protocol/init_coms.py --check --json
+python3 agents-boilerplate/agent_coms_protocol/init_coms.py --validate .agents/coms
+```
+
+Or tell your agent:
+
+> *"Read `agent_coms_protocol/README.md` and set up the Agent Coms Protocol."*
+
+Install is idempotent: a second run prints `[SKIP]`/`[OK]` and never overwrites existing threads, plans, locks, or templates (use `--force` to refresh copied templates/spec, or `--dry-run` to preview).
+
+---
+
+## Folder layout
+
+```text
+agent_coms_protocol/            # boilerplate source (committed)
+├── README.md
+├── AGENT_COMS_PROTOCOL.md      # full numbered spec
+├── SKILL.md                    # agent trigger/step card
+├── init_coms.py                # zero-dep Python 3 bootstrap + validator
+├── templates/
+│   ├── THREAD.md
+│   ├── message.md
+│   ├── lock.md
+│   └── subagent-brief.md
+└── examples/
+    ├── good/                   # valid thread + message + lock
+    └── bad/                    # one invalid fixture per rule
+```
+
+Runtime, created in the adopting workspace:
+
+```text
+.agents/
+├── coms/
+│   ├── PROTOCOL.md             # copied from AGENT_COMS_PROTOCOL.md
+│   ├── templates/
+│   ├── active/                 # one folder per open thread: YYYYMMDD-NNN-slug/
+│   ├── locks/                  # exclusive resource leases: <resource>.lock.md
+│   ├── broadcasts/             # rare workspace-wide notices
+│   └── archive/                # closed/superseded threads (whole folder)
+└── plans/
+    ├── <slug>-YYYY-MM-DD.md    # active plans
+    └── archive/                # finished/rejected plans
+```
+
+Gitignore keys added by the init: `.agents/coms/active/`, `.agents/coms/archive/`, `.agents/coms/locks/`, `.agents/coms/broadcasts/`, `.agents/coms/versions.json`.
+
+---
+
+## How it works (short)
+
+1. **Discover** — read `locks/`, `broadcasts/`, and every `active/*/THREAD.md` with `next_actor: <your role>`.
+2. **Validate** — claim free or stale (>60 min TTL), no newer reply/supersede, `valid_for` still matches ground truth, exact declared model matches your harness. Mismatch → `blocker`, not silent execution.
+3. **Claim** — set `claimed_by`, `claimed_at`, `heartbeat_at`; acquire any needed resource lock.
+4. **Act & hand off** — work in canonical artifacts, write a new immutable UTC message, update `THREAD.md` (`next_actor`, clear claim, increment `round` except same-role rollovers), release locks.
+5. **Close & archive** — write a `close` message, set `status: closed`, move the thread folder to `archive/`.
+
+Roles: `planner`, `coder`, `executor`, `tester`, `reviewer`, `auditor`, `researcher`, `human`.
+Full rules — including fresh-session policy, same-role rollovers, fan-out/fan-in, subagent streams, fail-closed model declaration, and plan conventions — are in [`AGENT_COMS_PROTOCOL.md`](./AGENT_COMS_PROTOCOL.md).
+
+### Plans (`.agents/plans/`)
+
+- Active plan: `<slug>-YYYY-MM-DD.md`; archive finished/rejected plans to `.agents/plans/archive/`.
+- Required sections: header/status, changelog, task list, objective/findings, **Task division / execution streams**, design, decisions, verification, rollback, out of scope.
+- Every plan must declare `stream_mode: single` (default) or `multi` (with independence proof), lane assignments, exact `provider/model` per subagent lane, write scope, locks, evidence paths and gates.
+- Only the planner/main session updates plan status; subagents report structured results and never self-approve.
+
+---
+
+## CLI reference
+
+`python3 agent_coms_protocol/init_coms.py`
+
+| Flag | Behavior |
+|:---|:---|
+| *(no args)* | Create `.agents/coms/` + `.agents/plans/`, copy `PROTOCOL.md` + templates, add gitignore keys, inject the directive block into agent files, stamp version |
+| `--dry-run` | Preview every write without touching disk |
+| `--check [--json]` | Report install status (`runtime_ok`, `directives_ok`, `gitignore_ok`, `version_ok`, ...) |
+| `--validate PATH` | Validate a coms root, thread folder, or single `.md` file (messages, `THREAD.md`, lock files); prints errors with `path:line` and exits 1 |
+| `--force` | Refresh copied spec/templates and re-write directive block even if present |
+| `--yes` | Assume yes to prompts (create `AGENTS.md` if no directive file exists) |
+| `--quiet` | Suppress non-essential output |
+| `--backup` / `--restore BUNDLE` | Snapshot/restore runtime dirs (`.agents/coms/` + `.agents/plans/`) as a `protocol-backup-agent-coms-<ts>.tar.gz` bundle |
+| `--uninstall [--skip-backup]` | Archive-first removal: backup bundle, drop runtime dirs, extract directives, prune gitignore keys |
+
+Example validation:
+
+```bash
+python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/good   # exit 0
+python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/bad/missing-valid-for  # exit 1, line-numbered errors
+```
+
+---
+
+## Verification before shipping changes
+
+```bash
+python3 -m py_compile agent_coms_protocol/init_coms.py
+python3 agent_coms_protocol/init_coms.py --help
+python3 agent_coms_protocol/init_coms.py --validate agent_coms_protocol/examples/good
+for d in agent_coms_protocol/examples/bad/*/; do
+  python3 agent_coms_protocol/init_coms.py --validate "$d" && echo "EXPECTED FAIL: $d" || true
+done
+```
+
+---
+
+## History
+
+This protocol replaces the earlier boilerplates (Traffic-Light teams, Handoff, Question, Tier Routing), which are archived under [`../archive/`](../archive/) for reference. It is ported from the workspace-proven v1.2 protocol and generalizes it: no project names, paths, hosts, hardware, or model IDs.
